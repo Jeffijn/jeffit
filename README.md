@@ -15,13 +15,13 @@ Simpele fitness-logger voor iPhone (SwiftUI + SwiftData, iOS 17+).
 
 Met een gratis account verloopt de app na **7 dagen**. Dan gewoon opnieuw op ▶︎ drukken met je iPhone aangesloten. Je data blijft bewaard, zolang je de app niet verwijdert.
 
-## Hoe de progressie werkt (double progression)
+## Hoe de progressie werkt (double progression met repdoel)
 
-- Elke oefening heeft een rep-range (standaard 3 sets van 8 tot 12) en een stapgrootte.
-- **Opbouwen**: blijf op hetzelfde gewicht tot je alle sets op 12 reps haalt.
-- **⬆️? Misschien hoger**: 2 trainingen achter elkaar alle sets op 12, met goede techniek. Pas dan stelt de app voor om een stap omhoog te gaan.
-- **📈 Net verhoogd**: na een verhoging is 8 tot 12 reps prima. Je bouwt weer op naar 12.
-- **⚠️ Te zwaar?**: 2 trainingen achter elkaar onder de 8 reps of matige techniek. De app stelt voor een stap terug te gaan.
-- Techniek "niet goed" telt nooit mee voor een verhoging. Zo ga je niet te snel.
+- Elke oefening heeft een repbereik (standaard 3 sets van 8 tot 12), een stapgrootte en een repdoel binnen dat bereik.
+- **Rep omhoog**: haal je alle sets op je repdoel, dan stelt de app de volgende keer 1 rep meer voor (↑ bij de reps).
+- **Gewicht omhoog**: 2 trainingen achter elkaar alle sets bovenin het bereik? Dan stelt de app 1 stap zwaarder voor (↑ bij het gewicht). Daarna begint je repdoel weer onderin.
+- **Gewicht omlaag**: 2 trainingen onder het minimum? Dan stelt de app 1 stap terug voor (↓).
+- Niets gaat vanzelf: je bevestigt elk voorstel zelf. Doel niet gehaald, dan blijft het staan.
+- **Zware dag**: zet je die aan bij het afronden, dan telt die training niet mee voor voorstellen.
 
-Alles is per oefening aan te passen (sets, reps, stapgrootte, status).
+Sets, repbereik, stapgrootte en notities pas je per oefening aan via het tandwiel.

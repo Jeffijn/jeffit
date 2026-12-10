@@ -63,6 +63,9 @@ final class Exercise {
     var statusRaw: String
     var lastIncreaseDate: Date? = nil
     var notes: String
+    /// Current rep goal within repMin...repMax. nil = derive it from the logs
+    /// (see Progression.target). Added later, so it must stay optional.
+    var targetReps: Int? = nil
 
     var plan: WorkoutPlan?
 
@@ -98,6 +101,8 @@ final class Exercise {
 final class WorkoutSession {
     var date: Date
     var planName: String
+    /// A tired day: this session does not count towards suggestions.
+    var isHeavyDay: Bool = false
 
     @Relationship(deleteRule: .cascade, inverse: \ExerciseLog.session)
     var logs: [ExerciseLog] = []
@@ -140,11 +145,13 @@ final class ExerciseLog {
 
 // MARK: - Formatting helpers
 
+let dutch = Locale(identifier: "nl_NL")
+
 extension Double {
-    var kgString: String { formatted(.number.precision(.fractionLength(0...2))) }
+    var kgString: String { formatted(.number.precision(.fractionLength(0...2)).locale(dutch)) }
 }
 
 func weightText(_ weight: Double?) -> String {
-    guard let weight else { return "geen gewicht" }
+    guard let weight else { return "zonder gewicht" }
     return "\(weight.kgString) kg"
 }
