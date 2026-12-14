@@ -969,24 +969,103 @@ window.addEventListener('hashchange', render);
 
 // ---------- Startup, offline and updates ----------
 
+const isTyping = () => ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
+
+/** Reloads when a newer version is live. The query string gets past every cache. */
 async function checkForUpdate() {
-  if (IS_LOCAL) return;
+  if (IS_LOCAL || isTyping()) return;
   try {
-    const res = await fetch('version.json', { cache: 'no-store' });
+    const res = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
     const { build } = await res.json();
-    const typing = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
-    if (build && build !== BUILD && !typing) location.reload();
+    if (build && build !== BUILD && !isTyping()) location.reload();
   } catch {
     /* offline */
   }
 }
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch((err) => console.warn('Service worker niet geregistreerd', err));
+  navigator.serviceWorker
+    .register('sw.js')
+    .then((reg) => {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') reg.update().catch(() => {});
+      });
+    })
+    .catch((err) => console.warn('Service worker niet geregistreerd', err));
 }
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') checkForUpdate();
+});
+window.addEventListener('pageshow', checkForUpdate);
+window.addEventListener('focus', checkForUpdate);
+setInterval(() => {
+  if (document.visibilityState === 'visible') checkForUpdate();
+}, 60 * 1000);
+
+// ---------- Pull to refresh ----------
+
+const PULL_TRIGGER = 70;
+const pullBar = document.createElement('div');
+pullBar.className = 'pull';
+pullBar.setAttribute('aria-hidden', 'true');
+document.body.prepend(pullBar);
+
+let pullStart = null;
+let pullDistance = 0;
+
+function setPull(distance, text) {
+  pullDistance = distance;
+  const app = document.getElementById('app');
+  app.style.transform = distance ? `translateY(${distance}px)` : '';
+  pullBar.style.height = distance ? `calc(env(safe-area-inset-top) + ${distance}px)` : '0';
+  pullBar.innerHTML = text ? `<span>${esc(text)}</span>` : '';
+}
+
+function resetPull() {
+  const app = document.getElementById('app');
+  app.classList.add('pull-release');
+  pullBar.classList.add('pull-release');
+  setPull(0);
+  setTimeout(() => {
+    app.classList.remove('pull-release');
+    pullBar.classList.remove('pull-release');
+  }, 250);
+}
+
+document.addEventListener(
+  'touchstart',
+  (e) => {
+    pullStart = window.scrollY <= 0 && e.touches.length === 1 && !isTyping() ? e.touches[0].clientY : null;
+  },
+  { passive: true }
+);
+
+document.addEventListener(
+  'touchmove',
+  (e) => {
+    if (pullStart === null) return;
+    const dy = e.touches[0].clientY - pullStart;
+    if (dy <= 0 || window.scrollY > 0) {
+      if (pullDistance) setPull(0);
+      return;
+    }
+    const distance = Math.min(110, dy * 0.5);
+    setPull(distance, distance >= PULL_TRIGGER ? '↑ Laat los om te verversen' : '↓ Trek om te verversen');
+  },
+  { passive: true }
+);
+
+document.addEventListener('touchend', () => {
+  if (pullStart === null) return;
+  pullStart = null;
+  if (pullDistance >= PULL_TRIGGER) {
+    setPull(PULL_TRIGGER, 'Verversen…');
+    S.save(state);
+    setTimeout(() => location.reload(), 150);
+  } else if (pullDistance) {
+    resetPull();
+  }
 });
 
 S.persist().then((ok) => {

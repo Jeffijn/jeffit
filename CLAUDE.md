@@ -29,7 +29,8 @@ Jeffreys eigen fitness-app. Doel: gymschema's bijhouden (oefeningen, sets, reps,
 - `store.js`: opslag, seed (Schema A en B), normaliseren, export en import.
 - `style.css`: alle stijl, met tokens als CSS-variabelen bovenaan.
 - `sw.js`: service worker. Network-first (met `cache: 'no-cache'`), cache als terugval voor offline. `skipWaiting` + `clients.claim`.
-- `version.json`: versie van de deploy. De app vergelijkt die bij terugkeren naar de app en herlaadt als er een nieuwe versie is.
+- `version.json`: versie van de deploy. De app haalt die op (met `?t=` tegen caches) bij terugkeren naar de app, bij focus en elke minuut, en herlaadt als er een nieuwe versie is (niet als je aan het typen bent).
+- Pull-to-refresh (in `app.js`): bovenaan trekken herlaadt de app. `overscroll-behavior-y: none` zet het iOS-veren uit, zodat dit gebaar werkt.
 - `manifest.webmanifest`, `icons/` (180, 192, 512 px, gemaakt uit de app-icon).
 - `package.json`: alleen `"type": "module"` en het testscript, geen dependencies.
 

@@ -710,3 +710,28 @@ button {
   background: var(--field);
   color: var(--cream);
 }
+
+/* ---- Pull to refresh ---- */
+
+html, body { overscroll-behavior-y: none; }
+
+.pull {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 0;
+  overflow: hidden;
+  background: var(--cream);
+  color: var(--muted-on-cream);
+  font-size: 13px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.pull-release { transition: transform 0.25s ease, height 0.25s ease; }
+
+.pull span { margin-bottom: 10px; white-space: nowrap; }
