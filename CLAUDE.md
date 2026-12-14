@@ -13,7 +13,7 @@ Jeffreys eigen fitness-app. Doel: gymschema's bijhouden (oefeningen, sets, reps,
 
 ## Web-app: techniek
 - Gewoon HTML, CSS en vanilla JavaScript (ES modules). **Geen build-stap, geen node_modules, geen frameworks.**
-- Gehost op GitHub Pages. Een push naar `main` staat binnen ongeveer een minuut live.
+- Gehost op GitHub Pages: https://jeffijn.github.io/jeffit/ (repo: https://github.com/Jeffijn/jeffit). Een push naar `main` staat binnen ongeveer een minuut live.
 - Jeffrey zet de app in Safari op zijn iPhone op het beginscherm.
 - Data staat alleen lokaal in `localStorage` (sleutel `jeffit.v1`), met `navigator.storage.persist()`. Export en import als JSON in Instellingen > Backup.
 
