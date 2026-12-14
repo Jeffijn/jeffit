@@ -1,0 +1,199 @@
+// Double progression with a rep goal. Port of Jeffit/Progression.swift.
+//
+// Every exercise has a rep goal (target) inside its range, e.g. 8 to 12.
+// - All sets on the goal in the latest counted session: suggest 1 rep more.
+// - All sets on the top of the range in 2 sessions: suggest 1 step heavier.
+//   After the increase the goal starts at the bottom of the range again.
+// - Below the range in 2 sessions: suggest 1 step back.
+// Nothing changes by itself: the user confirms every suggestion.
+// Sessions marked as a heavy day don't count. Only logs at the current
+// working weight count.
+
+export const WEIGHT_SESSIONS_NEEDED = 2;
+export const REP_SESSIONS_NEEDED = 1;
+
+// ---- Formatting ----
+
+const nl = new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 2 });
+
+export function kg(value) {
+  return nl.format(value);
+}
+
+export function weightText(weight) {
+  return weight == null ? 'zonder gewicht' : `${kg(weight)} kg`;
+}
+
+// ---- Logs ----
+
+/** All logs of an exercise, newest first, with date and heavy flag of their session. */
+export function logsFor(exercise, sessions) {
+  const out = [];
+  for (const session of sessions) {
+    for (const log of session.logs) {
+      if (log.exerciseId === exercise.id) {
+        out.push({ ...log, date: session.date, heavy: !!session.heavy, sessionId: session.id });
+      }
+    }
+  }
+  return out.sort((a, b) => new Date(b.date) - new Date(a.date));
+}
+
+/** Logs that count for suggestions: not from a heavy day, at the current weight. */
+export function logsAtWeight(exercise, sessions) {
+  return logsFor(exercise, sessions).filter(
+    (log) => !log.heavy && sameWeight(log.weight, exercise.weight)
+  );
+}
+
+function sameWeight(a, b) {
+  if (a == null || b == null) return a == null && b == null;
+  return Math.abs(a - b) < 0.001;
+}
+
+// ---- Rep goal ----
+
+export function range(exercise) {
+  const lo = Math.max(1, exercise.repMin);
+  return { lo, hi: Math.max(lo, exercise.repMax) };
+}
+
+function clamp(value, { lo, hi }) {
+  return Math.min(Math.max(value, lo), hi);
+}
+
+/** The current rep goal. Without a stored goal it comes from the latest session at this weight. */
+export function target(exercise, sessions) {
+  const r = range(exercise);
+  if (exercise.targetReps != null) return clamp(exercise.targetReps, r);
+  const last = logsAtWeight(exercise, sessions)[0];
+  if (last && last.reps.length) return clamp(Math.min(...last.reps), r);
+  return r.lo;
+}
+
+function allSetsAtLeast(log, exercise, reps) {
+  return (
+    log.reps.length > 0 &&
+    log.reps.length >= Math.max(exercise.targetSets, 1) &&
+    log.reps.every((r) => r >= reps)
+  );
+}
+
+function belowRange(log, exercise) {
+  return log.reps.some((r) => r < range(exercise).lo);
+}
+
+// ---- Suggestions ----
+
+/**
+ * Returns null or one of:
+ * { type: 'moreReps', reps } | { type: 'moreWeight', weight } | { type: 'lessWeight', weight }
+ */
+export function suggestion(exercise, sessions) {
+  const r = range(exercise);
+  const atWeight = logsAtWeight(exercise, sessions);
+  const goal = target(exercise, sessions);
+
+  if (exercise.weight != null) {
+    const recent = atWeight.slice(0, WEIGHT_SESSIONS_NEEDED);
+    if (recent.length === WEIGHT_SESSIONS_NEEDED) {
+      if (recent.every((log) => allSetsAtLeast(log, exercise, r.hi))) {
+        return { type: 'moreWeight', weight: round2(exercise.weight + exercise.increment) };
+      }
+      if (recent.every((log) => belowRange(log, exercise))) {
+        return { type: 'lessWeight', weight: round2(Math.max(0, exercise.weight - exercise.increment)) };
+      }
+    }
+  }
+
+  if (goal < r.hi) {
+    const recent = atWeight.slice(0, REP_SESSIONS_NEEDED);
+    if (recent.length === REP_SESSIONS_NEEDED && recent.every((log) => allSetsAtLeast(log, exercise, goal))) {
+      return { type: 'moreReps', reps: goal + 1 };
+    }
+  }
+  return null;
+}
+
+function round2(value) {
+  return Math.round(value * 100) / 100;
+}
+
+/** Applies a suggestion to the exercise (mutates it). */
+export function apply(s, exercise, now = new Date()) {
+  if (s.type === 'moreReps') {
+    exercise.targetReps = s.reps;
+  } else if (s.type === 'moreWeight') {
+    exercise.weight = s.weight;
+    exercise.lastIncreaseDate = now.toISOString();
+    exercise.targetReps = range(exercise).lo;
+  } else if (s.type === 'lessWeight') {
+    exercise.weight = s.weight;
+    exercise.targetReps = range(exercise).lo;
+  }
+}
+
+export function actionTitle(s) {
+  if (s.type === 'moreReps') return `Doel naar ${s.reps}`;
+  if (s.type === 'moreWeight') return `Naar ${weightText(s.weight)}`;
+  return `Terug naar ${weightText(s.weight)}`;
+}
+
+export function reason(s, exercise, sessions) {
+  const sets = Math.max(exercise.targetSets, 1);
+  const r = range(exercise);
+  if (s.type === 'moreReps') return `Vorige keer ${sets} × ${target(exercise, sessions)} gehaald`;
+  if (s.type === 'moreWeight') return `${WEIGHT_SESSIONS_NEEDED}× ${sets} × ${r.hi} gehaald`;
+  return `${WEIGHT_SESSIONS_NEEDED}× onder de ${r.lo} reps`;
+}
+
+export function hint(exercise, sessions) {
+  const goal = target(exercise, sessions);
+  const sets = Math.max(exercise.targetSets, 1);
+  const top = range(exercise).hi;
+  if (goal >= top) {
+    return exercise.weight == null
+      ? 'Je zit bovenin je bereik.'
+      : `${WEIGHT_SESSIONS_NEEDED} trainingen ${sets} × ${top}? Dan stelt de app meer gewicht voor.`;
+  }
+  return `Alle sets op ${goal}? Dan stelt de app ${goal + 1} voor.`;
+}
+
+export function accessibleText(s) {
+  if (s.type === 'moreReps') return `Voorstel: repdoel naar ${s.reps}`;
+  if (s.type === 'moreWeight') return `Voorstel: gewicht naar ${weightText(s.weight)}`;
+  return `Voorstel: gewicht terug naar ${weightText(s.weight)}`;
+}
+
+// ---- Growth ----
+
+function startOfDay(date) {
+  const d = new Date(date);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+/** Average growth of the working weight over all exercises, in percent, per training day. */
+export function growthSeries(exercises, sessions) {
+  const perExercise = exercises
+    .map((ex) => logsFor(ex, sessions).filter((l) => (l.weight ?? 0) > 0).reverse())
+    .filter((list) => list.length > 0);
+  const days = [...new Set(perExercise.flatMap((list) => list.map((l) => startOfDay(l.date))))].sort(
+    (a, b) => a - b
+  );
+  return days
+    .map((day) => {
+      const end = day + 24 * 60 * 60 * 1000;
+      const ratios = perExercise
+        .map((list) => {
+          const first = list[0].weight;
+          const upTo = list.filter((l) => new Date(l.date).getTime() < end);
+          if (!upTo.length) return null;
+          return upTo[upTo.length - 1].weight / first - 1;
+        })
+        .filter((v) => v != null);
+      if (!ratios.length) return null;
+      return { date: new Date(day), percent: (ratios.reduce((a, b) => a + b, 0) / ratios.length) * 100 };
+    })
+    .filter(Boolean);
+}

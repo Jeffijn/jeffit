@@ -1,0 +1,953 @@
+import * as P from './progression.js';
+import * as S from './store.js';
+
+// Replaced by the deploy workflow with the commit and build time.
+const BUILD = '__BUILD__';
+const IS_LOCAL = BUILD === '__' + 'BUILD__';
+
+let state = S.load();
+const ui = { editingLog: null, askDelete: false, askStop: false, persisted: null, message: null };
+
+function commit() {
+  S.save(state);
+  render();
+}
+
+function saveQuietly() {
+  S.save(state);
+}
+
+// ---------- Helpers ----------
+
+const esc = (value) =>
+  String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+const WEEKDAYS = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'];
+const monthFmt = new Intl.DateTimeFormat('nl-NL', { month: 'long' });
+const longFmt = new Intl.DateTimeFormat('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
+const shortFmt = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short' });
+const stampFmt = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+const month = (d) => monthFmt.format(new Date(d));
+const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const longDate = (d) => capital(longFmt.format(new Date(d)));
+const shortDate = (d) => `${WEEKDAYS[new Date(d).getDay()]} ${shortFmt.format(new Date(d)).replace('.', '')}`;
+const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+
+function parseNumber(text) {
+  const t = String(text).trim().replace(',', '.');
+  if (t === '') return null;
+  const n = Number(t);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
+}
+
+const icons = {
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
+  chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
+  gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 4.3c.4-1.7 2.9-1.7 3.4 0a1.7 1.7 0 0 0 2.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 0 0 1 2.5c1.8.4 1.8 2.9 0 3.4a1.7 1.7 0 0 0-1 2.6c.9 1.5-.9 3.3-2.4 2.4a1.7 1.7 0 0 0-2.6 1c-.4 1.8-2.9 1.8-3.4 0a1.7 1.7 0 0 0-2.5-1c-1.6.9-3.3-.9-2.4-2.4a1.7 1.7 0 0 0-1.1-2.6c-1.7-.4-1.7-2.9 0-3.4a1.7 1.7 0 0 0 1.1-2.5c-.9-1.6.8-3.3 2.4-2.4a1.7 1.7 0 0 0 2.5-1.1z"/><circle cx="12" cy="12" r="3"/></svg>',
+  sliders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
+  pencil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>',
+};
+
+const allExercises = () => state.plans.flatMap((p) => p.exercises);
+const sortedPlans = () => [...state.plans].sort((a, b) => a.order - b.order);
+const sortedExercises = (plan) => [...plan.exercises].sort((a, b) => a.order - b.order);
+const findExercise = (id) => {
+  for (const plan of state.plans) {
+    const ex = plan.exercises.find((e) => e.id === id);
+    if (ex) return { plan, ex };
+  }
+  return null;
+};
+const sessionsNewestFirst = () => [...state.sessions].sort((a, b) => new Date(b.date) - new Date(a.date));
+
+function selectedPlan() {
+  const plans = sortedPlans();
+  if (!plans.length) return null;
+  const i = Math.min(Math.max(state.selectedPlan ?? 0, 0), plans.length - 1);
+  return plans[i];
+}
+
+function go(hash) {
+  if (location.hash === hash) render();
+  else location.hash = hash;
+}
+
+function back(fallback = '#/') {
+  if (history.length > 1) history.back();
+  else go(fallback);
+}
+
+// ---------- Building blocks ----------
+
+function header({ top, body }) {
+  return `<header class="header"><div class="header-top">${top}</div><div class="header-body">${body}</div></header>`;
+}
+
+function backButton(label = 'Terug', action = 'back') {
+  return `<button class="icon-btn back" data-action="${action}" aria-label="${esc(label)}">${icons.back}</button>`;
+}
+
+function round(symbol, label, action, data = '') {
+  return `<button class="round" data-action="${action}" ${data} aria-label="${esc(label)}">${symbol}</button>`;
+}
+
+function switchRow(id, title, sub, on, action) {
+  return `<button class="switch-row" role="switch" aria-checked="${on}" data-action="${action}" aria-labelledby="${id}">
+    <span class="grow"><span id="${id}">${esc(title)}</span><span class="small muted">${esc(sub)}</span></span>
+    <span class="track" aria-hidden="true"></span>
+  </button>`;
+}
+
+function lineChart(values, height) {
+  if (values.length < 2) return '';
+  const w = 342;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const pad = 6;
+  const pts = values.map((v, i) => {
+    const x = (i / (values.length - 1)) * (w - 8);
+    const y = pad + (1 - (v - min) / span) * (height - pad * 2);
+    return [x.toFixed(1), y.toFixed(1)];
+  });
+  const last = pts[pts.length - 1];
+  const grid = [pad, height / 2, height - pad]
+    .map((y) => `<line x1="0" y1="${y}" x2="${w}" y2="${y}" stroke="#d3cec4" stroke-width="1"/>`)
+    .join('');
+  return `<svg class="chart" viewBox="0 0 ${w} ${height}" height="${height}" preserveAspectRatio="none" aria-hidden="true">
+    ${grid}
+    <polyline points="${pts.map((p) => p.join(',')).join(' ')}" fill="none" stroke="#1d1d1d" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+    <circle cx="${last[0]}" cy="${last[1]}" r="4.5" fill="#1d1d1d"/>
+  </svg>`;
+}
+
+function planPicker(action) {
+  const plans = sortedPlans();
+  const current = selectedPlan();
+  return `<div class="picker" role="group" aria-label="Schema kiezen">${plans
+    .map(
+      (p, i) =>
+        `<button data-action="${action}" data-index="${i}" aria-pressed="${p === current}">${esc(p.name)}</button>`
+    )
+    .join('')}</div>`;
+}
+
+function versionLine() {
+  const text = IS_LOCAL ? 'lokale versie' : `versie ${BUILD}`;
+  return `<p class="version">${esc(text)}</p>`;
+}
+
+// ---------- Overview ----------
+
+function weekStrip() {
+  const today = new Date();
+  const monday = new Date(today);
+  monday.setHours(0, 0, 0, 0);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const days = [...Array(7)].map((_, i) => {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    return d;
+  });
+  const sessions = sessionsNewestFirst();
+  const trainedCount = days.filter((d) => sessions.some((s) => sameDay(s.date, d))).length;
+  const items = days
+    .map((d) => {
+      const s = sessions.find((x) => sameDay(x.date, d));
+      const isToday = sameDay(d, today);
+      const cls = `tile${s ? ' trained' : ''}${isToday ? ' today' : ''}`;
+      const label = `${longDate(d)}${isToday ? ', vandaag' : ''}`;
+      const tile = s
+        ? `<button class="${cls}" data-action="open-session" data-id="${s.id}" aria-label="${esc(label)}, getraind. Bekijk training">${d.getDate()}</button>`
+        : `<span class="${cls}" aria-label="${esc(label)}">${d.getDate()}</span>`;
+      return `<li><span class="day-label" aria-hidden="true">${WEEKDAYS[d.getDay()]}</span>${tile}<span class="check" aria-hidden="true">${s ? '✓' : ''}</span></li>`;
+    })
+    .join('');
+  return `<div class="row-between" style="margin-top:-12px">
+      <span class="label">Deze week · ${trainedCount === 1 ? '1 training' : `${trainedCount} trainingen`}</span>
+      <button class="small" style="min-height:44px;display:inline-flex;align-items:center;gap:2px" data-action="go" data-to="#/geschiedenis">Geschiedenis<span class="chevron" style="color:inherit">${icons.chevron}</span></button>
+    </div>
+    <ul class="week" aria-label="Trainingen deze week">${items}</ul>`;
+}
+
+function exerciseRow(ex, action) {
+  const s = P.suggestion(ex, state.sessions);
+  const goal = P.target(ex, state.sessions);
+  const sets = Math.max(ex.targetSets, 1);
+  const repArrow = s?.type === 'moreReps' ? ' <span style="color:var(--cream)" aria-hidden="true">↑</span>' : '';
+  const weightArrow = s?.type === 'moreWeight' ? ' ↑' : s?.type === 'lessWeight' ? ' ↓' : '';
+  const label = `${ex.name}, ${sets} keer ${goal} reps, ${P.weightText(ex.weight)}${s ? `. ${P.accessibleText(s)}` : ''}`;
+  return `<button class="list-row" data-action="${action}" data-id="${ex.id}" aria-label="${esc(label)}">
+    <span class="grow"><span class="name">${esc(ex.name)}</span><span class="meta">${sets} × ${goal} reps${repArrow}</span></span>
+    <span class="value">${ex.weight == null ? '–' : `${P.kg(ex.weight)} kg`}${weightArrow}</span>
+    <span class="chevron">${icons.chevron}</span>
+  </button>`;
+}
+
+function overview() {
+  const growth = P.growthSeries(allExercises(), state.sessions);
+  const last = growth.at(-1);
+  const plan = selectedPlan();
+  const draft = state.draft;
+  const draftPlan = draft && state.plans.find((p) => p.id === draft.planId);
+
+  const headerBody = last
+    ? `<div class="big-number" aria-label="Gemiddeld ${Math.round(last.percent)} procent zwaarder">${last.percent >= 0 ? '+' : ''}${Math.round(last.percent)}%</div>${lineChart(growth.map((g) => g.percent), 64)}`
+    : `<h1 style="font-size:24px">Nog geen trainingen</h1><p class="sub" style="margin:0">Na je eerste training zie je hier hoe je gewichten groeien.</p>`;
+
+  const exercises = plan ? sortedExercises(plan) : [];
+  const list = !plan
+    ? `<p class="muted">Nog geen schema's. Maak er een aan via het tandwiel.</p>`
+    : exercises.length
+      ? exercises.map((ex) => exerciseRow(ex, 'open-exercise')).join('')
+      : `<p class="muted small">Dit schema heeft nog geen oefeningen. Voeg ze toe via het tandwiel.</p>`;
+
+  const resume =
+    draft && draftPlan
+      ? `<div class="notice"><span>Training bezig: ${esc(draftPlan.name)} · ${draft.entries.filter((e) => e.done).length} van ${draft.entries.length} gedaan</span>
+          <button class="primary compact" data-action="resume">Ga verder</button></div>`
+      : '';
+
+  const start =
+    plan && exercises.length && !(draft && draftPlan)
+      ? `<button class="primary" data-action="start">Start ${esc(plan.name)}</button>`
+      : '';
+
+  return `<div class="page">
+    ${header({
+      top: `<span class="caption">Gemiddelde groei${growth.length ? ` sinds ${month(growth[0].date)}` : ''}</span>
+            <button class="icon-btn end" data-action="go" data-to="#/instellingen" aria-label="Instellingen">${icons.gear}</button>`,
+      body: headerBody,
+    })}
+    <main class="content">
+      ${resume}
+      ${weekStrip()}
+      ${plan ? planPicker('pick-plan') : ''}
+      <div style="margin-top:8px">${list}</div>
+    </main>
+    <div class="bottom plain">${start}${versionLine()}</div>
+  </div>`;
+}
+
+// ---------- Training ----------
+
+function startTraining(plan) {
+  state.draft = {
+    planId: plan.id,
+    startedAt: new Date().toISOString(),
+    heavy: false,
+    active: 0,
+    entries: sortedExercises(plan).map((ex) => ({
+      exerciseId: ex.id,
+      weight: ex.weight,
+      reps: Array(Math.max(ex.targetSets, 1)).fill(P.target(ex, state.sessions)),
+      done: false,
+    })),
+  };
+  ui.askStop = false;
+  S.save(state);
+  go('#/training');
+}
+
+function training() {
+  const draft = state.draft;
+  const plan = draft && state.plans.find((p) => p.id === draft.planId);
+  if (!draft || !plan) {
+    state.draft = null;
+    saveQuietly();
+    return overview();
+  }
+  draft.entries = draft.entries.filter((e) => findExercise(e.exerciseId));
+  const doneCount = draft.entries.filter((e) => e.done).length;
+
+  const rows = draft.entries
+    .map((entry, i) => {
+      const { ex } = findExercise(entry.exerciseId);
+      return draft.active === i ? activeCard(entry, ex, i) : todoRow(entry, ex, i);
+    })
+    .join('');
+
+  const stop = ui.askStop
+    ? `<div class="confirm" role="alert"><span>Training stoppen zonder op te slaan? Je gelogde oefeningen gaan verloren.</span>
+        <div class="actions"><button class="outline" data-action="cancel-stop">Doorgaan</button><button class="danger-fill" data-action="stop">Stoppen</button></div></div>`
+    : `<button class="text-btn danger-text" data-action="ask-stop">Training stoppen zonder opslaan</button>`;
+
+  return `<div class="page">
+    ${header({
+      top: `${backButton('Terug naar overzicht. De training blijft bewaard', 'leave-training')}
+            <span class="sub">${doneCount} van ${draft.entries.length} gedaan</span>`,
+      body: `${plan.note ? `<span class="caption">${esc(plan.note)}</span>` : ''}
+             <h1 style="font-size:28px">${esc(plan.name)}</h1>
+             <div class="bars" aria-hidden="true">${draft.entries.map((e) => `<span class="${e.done ? 'done' : ''}"></span>`).join('')}</div>`,
+    })}
+    <main class="content tight">${rows}</main>
+    <div class="bottom">
+      ${switchRow('heavy', 'Zware dag', 'Deze training telt niet mee voor je voorstellen', draft.heavy, 'toggle-heavy')}
+      <button class="primary" data-action="finish">Training afronden</button>
+      ${stop}
+    </div>
+  </div>`;
+}
+
+function activeCard(entry, ex, i) {
+  const s = P.suggestion(ex, state.sessions);
+  const suggestionRow = s
+    ? `<div class="suggest"><span>${esc(P.reason(s, ex, state.sessions))}</span><button class="outline" data-action="accept-in-training" data-index="${i}">${esc(P.actionTitle(s))}</button></div>`
+    : '';
+  const sets = entry.reps
+    .map(
+      (r, set) => `<div class="set-row"><span class="set-label">Set ${set + 1}</span>
+        ${round('−', `Set ${set + 1}: 1 rep minder`, 'rep', `data-index="${i}" data-set="${set}" data-delta="-1"`)}
+        <span class="reps" aria-label="Set ${set + 1}: ${r} reps">${r}</span>
+        ${round('+', `Set ${set + 1}: 1 rep meer`, 'rep', `data-index="${i}" data-set="${set}" data-delta="1"`)}</div>`
+    )
+    .join('');
+  return `<section class="card" aria-label="${esc(ex.name)}">
+    <div class="row-between" style="align-items:baseline"><h2>${esc(ex.name)}</h2><span class="small muted" style="white-space:nowrap">doel ${entry.reps.length} × ${P.target(ex, state.sessions)}</span></div>
+    ${ex.notes ? `<p class="small muted" style="margin:2px 0 0">${esc(ex.notes)}</p>` : ''}
+    ${suggestionRow}
+    <div class="divider" style="margin-top:10px"></div>
+    <div class="stepper">
+      ${round('−', 'Gewicht 1 stap lager', 'weight', `data-index="${i}" data-delta="-1"`)}
+      <span class="big"><strong>${esc(P.weightText(entry.weight))}</strong><span class="small muted">per stap ${esc(P.weightText(ex.increment))}</span></span>
+      ${round('+', 'Gewicht 1 stap hoger', 'weight', `data-index="${i}" data-delta="1"`)}
+    </div>
+    ${sets}
+    <div class="set-actions divider">
+      <button data-action="add-set" data-index="${i}">+ Set</button>
+      ${entry.reps.length > 1 ? `<button data-action="remove-set" data-index="${i}">− Set</button>` : ''}
+    </div>
+    <button class="primary compact" data-action="save-entry" data-index="${i}" style="margin-top:6px">Opslaan en volgende</button>
+  </section>`;
+}
+
+function todoRow(entry, ex, i) {
+  const goal = P.target(ex, state.sessions);
+  const sub = entry.done
+    ? `${P.weightText(entry.weight)} · ${entry.reps.join(', ')}`
+    : `${entry.reps.length} × ${goal} reps · ${P.weightText(entry.weight)}`;
+  return `<button class="todo-row" data-action="open-entry" data-index="${i}" aria-label="${esc(`${ex.name}, ${entry.done ? 'gedaan' : 'nog te doen'}. ${sub}`)}">
+    <span class="circle ${entry.done ? 'done' : ''}" aria-hidden="true">${entry.done ? '✓' : ''}</span>
+    <span class="grow" style="flex:1;display:flex;flex-direction:column;gap:1px">
+      <span style="font-size:16px;${entry.done ? 'color:var(--muted)' : ''}">${esc(ex.name)}</span>
+      <span class="small muted">${esc(sub)}</span>
+    </span>
+  </button>`;
+}
+
+function finishTraining() {
+  const draft = state.draft;
+  const plan = state.plans.find((p) => p.id === draft.planId);
+  const done = draft.entries.map((e, i) => ({ e, i })).filter(({ e }) => e.done);
+  if (done.length) {
+    const session = {
+      id: S.uid(),
+      date: new Date().toISOString(),
+      planId: plan?.id ?? null,
+      planName: plan?.name ?? 'Training',
+      heavy: draft.heavy,
+      logs: done.map(({ e, i }) => {
+        const { ex } = findExercise(e.exerciseId);
+        ex.weight = e.weight;
+        return { exerciseId: ex.id, exerciseName: ex.name, order: i, weight: e.weight, reps: [...e.reps] };
+      }),
+    };
+    state.sessions.push(session);
+  }
+  state.draft = null;
+  S.save(state);
+  go('#/');
+}
+
+// ---------- Exercise progress ----------
+
+function exerciseProgress(id) {
+  const found = findExercise(id);
+  if (!found) return notFound();
+  const { ex } = found;
+  const logs = P.logsFor(ex, state.sessions);
+  const weighted = logs.filter((l) => l.weight != null).reverse();
+  const first = weighted[0];
+  let sub = P.weightText(ex.weight);
+  if (first && ex.weight != null && first.weight !== ex.weight) {
+    const diff = ex.weight - first.weight;
+    sub += ` · ${diff > 0 ? '+' : '−'}${P.kg(Math.abs(diff))} kg sinds ${month(first.date)}`;
+  }
+  const r = P.range(ex);
+  const goal = P.target(ex, state.sessions);
+  const ladder = [];
+  for (let n = r.lo; n <= r.hi; n++) {
+    const cls = n < goal ? 'below' : n === goal ? 'goal' : n === goal + 1 ? 'next' : '';
+    ladder.push(
+      `<button class="${cls}" data-action="set-goal" data-id="${ex.id}" data-reps="${n}" aria-label="Repdoel ${n}" aria-pressed="${n === goal}">${n}</button>`
+    );
+  }
+  const s = P.suggestion(ex, state.sessions);
+  const suggest = s
+    ? `<span>${esc(P.reason(s, ex, state.sessions))}</span><button class="outline" data-action="accept" data-id="${ex.id}">${esc(P.actionTitle(s))}</button>`
+    : `<span>${esc(P.hint(ex, state.sessions))}</span>`;
+  const history = logs.length
+    ? logs
+        .map(
+          (l) => `<button class="list-row" data-action="open-session" data-id="${l.sessionId}" style="min-height:52px">
+          <span class="muted" style="width:84px;font-size:14px">${esc(shortDate(l.date))}</span>
+          <span class="grow" style="font-size:15px">${esc(l.reps.join(', '))}</span>
+          ${l.heavy ? '<span class="tag">zware dag</span>' : ''}
+          <span class="value" style="font-size:15px">${esc(P.weightText(l.weight))}</span>
+        </button>`
+        )
+        .join('')
+    : '<p class="small muted">Nog geen trainingen met deze oefening.</p>';
+
+  return `<div class="page">
+    ${header({
+      top: `${backButton()}<button class="icon-btn end" data-action="go" data-to="#/instellingen/oefening/${ex.id}" aria-label="Oefening instellen">${icons.sliders}</button>`,
+      body: `<h1 class="small">${esc(ex.name)}</h1><span class="caption">${esc(sub)}</span>${lineChart(weighted.map((l) => l.weight), 50)}`,
+    })}
+    <main class="content">
+      <div class="row-between"><span class="label">Repdoel</span><span class="label">bereik ${r.lo} tot ${r.hi}</span></div>
+      <div class="ladder" role="group" aria-label="Repdoel kiezen">${ladder.join('')}</div>
+      <div class="suggest">${suggest}</div>
+      <div style="border-top:1px solid var(--line);margin-top:8px;padding-top:12px" class="label">Geschiedenis</div>
+      ${history}
+    </main>
+  </div>`;
+}
+
+// ---------- Settings ----------
+
+function settings() {
+  const plan = selectedPlan();
+  const exercises = plan ? sortedExercises(plan) : [];
+  const plans = sortedPlans();
+  const idx = plan ? plans.indexOf(plan) : -1;
+  const rows = exercises
+    .map((ex) => {
+      const r = P.range(ex);
+      const weightPart = ex.weight == null ? 'zonder gewicht' : `stap ${P.weightText(ex.increment)}`;
+      return `<button class="list-row" data-action="go" data-to="#/instellingen/oefening/${ex.id}">
+        <span class="grow"><span class="name">${esc(ex.name)}</span><span class="meta">${Math.max(ex.targetSets, 1)} sets · ${r.lo} tot ${r.hi} reps · ${esc(weightPart)}</span></span>
+        <span class="chevron">${icons.chevron}</span></button>`;
+    })
+    .join('');
+
+  const persisted =
+    ui.persisted === null ? '' : ui.persisted ? 'Opslag is beschermd tegen opruimen.' : 'iOS kan de opslag opruimen. Maak af en toe een backup.';
+  const lastBackup = state.lastBackup ? `Laatste backup: ${stampFmt.format(new Date(state.lastBackup))}.` : 'Nog geen backup gemaakt.';
+
+  return `<div class="page">
+    ${header({ top: backButton(), body: '<h1>Instellingen</h1>' })}
+    <main class="content">
+      <div style="display:flex;gap:8px;align-items:center">
+        ${plan ? planPicker('pick-plan') : ''}
+        ${round('+', 'Schema toevoegen', 'add-plan')}
+      </div>
+      ${
+        plan
+          ? `<div style="margin-top:12px">
+          <div class="field-row"><label for="plan-name">Naam</label><input id="plan-name" data-field="plan-name" value="${esc(plan.name)}" placeholder="–" autocomplete="off"></div>
+          <div class="field-row"><label for="plan-note">Warming-up</label><input id="plan-note" data-field="plan-note" value="${esc(plan.note)}" placeholder="–" autocomplete="off"></div>
+          <div class="counter"><span class="grow">Volgorde</span>
+            ${round('←', 'Schema naar links', 'move-plan', `data-delta="-1" ${idx <= 0 ? 'disabled' : ''}`)}
+            ${round('→', 'Schema naar rechts', 'move-plan', `data-delta="1" ${idx >= plans.length - 1 ? 'disabled' : ''}`)}
+          </div>
+        </div>
+        <div class="label section-gap">Oefeningen</div>
+        ${rows}
+        <button class="list-row" data-action="add-exercise" style="min-height:52px"><span style="font-size:20px" aria-hidden="true">+</span><span class="name">Oefening toevoegen</span></button>
+        <button class="text-btn danger-text section-gap" data-action="delete-plan">Schema verwijderen</button>`
+          : ''
+      }
+      <div class="label section-gap">Backup</div>
+      <p class="small muted" style="margin:4px 0 8px">Je data staat alleen op dit toestel. ${esc(lastBackup)} ${esc(persisted)}</p>
+      <button class="list-row" data-action="export"><span class="grow"><span class="name">Backup maken</span><span class="meta">Bewaar het JSON-bestand in Bestanden of iCloud</span></span></button>
+      <label class="list-row" style="cursor:pointer"><span class="grow"><span class="name">Backup terugzetten</span><span class="meta">Vervangt alle huidige data</span></span>
+        <input type="file" accept="application/json,.json" data-field="import" class="sr-only"></label>
+      ${ui.message ? `<p class="small" role="status" style="margin-top:12px">${esc(ui.message)}</p>` : ''}
+      ${versionLine()}
+    </main>
+  </div>`;
+}
+
+function exerciseSettings(id) {
+  const found = findExercise(id);
+  if (!found) return notFound();
+  const { plan, ex } = found;
+  const list = sortedExercises(plan);
+  const pos = list.indexOf(ex);
+  const steps = [1, 2, 2.5, 5];
+  if (!steps.includes(ex.increment)) steps.push(ex.increment), steps.sort((a, b) => a - b);
+  const counter = (label, field, value, min, max) => `<div class="counter"><span class="grow">${label}</span>
+      ${round('−', `${label} lager`, 'counter', `data-id="${ex.id}" data-field="${field}" data-delta="-1" ${value <= min ? 'disabled' : ''}`)}
+      <span class="num" aria-label="${label}: ${value}">${value}</span>
+      ${round('+', `${label} hoger`, 'counter', `data-id="${ex.id}" data-field="${field}" data-delta="1" ${value >= max ? 'disabled' : ''}`)}</div>`;
+
+  return `<div class="page">
+    ${header({ top: backButton(), body: `<span class="caption">${esc(plan.name)}</span><h1 class="small" id="ex-title">${esc(ex.name || 'Oefening')}</h1>` })}
+    <main class="content">
+      <label class="label" for="ex-name">Naam</label>
+      <input id="ex-name" class="box-input" data-field="ex-name" data-id="${ex.id}" value="${esc(ex.name)}" placeholder="Naam van de oefening" autocomplete="off">
+      <button class="list-row" data-action="go" data-to="#/oefening/${ex.id}" style="margin-top:12px"><span class="grow"><span class="name">Progressie en geschiedenis</span></span><span class="chevron">${icons.chevron}</span></button>
+      <div class="field-row"><label for="ex-weight">Gewicht</label><input id="ex-weight" inputmode="decimal" data-field="ex-weight" data-id="${ex.id}" value="${ex.weight == null ? '' : esc(P.kg(ex.weight))}" placeholder="geen"><span class="muted">kg</span></div>
+      ${counter('Sets', 'targetSets', ex.targetSets, 1, 10)}
+      <div class="label section-gap">Repbereik</div>
+      ${counter('Minimaal', 'repMin', ex.repMin, 1, ex.repMax)}
+      ${counter('Maximaal', 'repMax', ex.repMax, ex.repMin, 30)}
+      <div class="label section-gap">Stapgrootte</div>
+      <p class="small muted" style="margin:2px 0 0">Zoveel kg gaat erbij of eraf met + en − bij het gewicht.</p>
+      <div class="chips" role="group" aria-label="Stapgrootte">${steps
+        .map((st) => `<button data-action="set-step" data-id="${ex.id}" data-step="${st}" aria-pressed="${st === ex.increment}">${esc(P.weightText(st))}</button>`)
+        .join('')}</div>
+      <label class="label section-gap" for="ex-notes" style="display:block">Notities</label>
+      <textarea id="ex-notes" class="box-input" rows="2" data-field="ex-notes" data-id="${ex.id}" placeholder="Stoelhoogte, grip, ...">${esc(ex.notes)}</textarea>
+      <div class="counter section-gap"><span class="grow">Volgorde in schema</span>
+        ${round('↑', 'Eén plek omhoog', 'move-exercise', `data-id="${ex.id}" data-delta="-1" ${pos <= 0 ? 'disabled' : ''}`)}
+        ${round('↓', 'Eén plek omlaag', 'move-exercise', `data-id="${ex.id}" data-delta="1" ${pos >= list.length - 1 ? 'disabled' : ''}`)}
+      </div>
+      <button class="text-btn danger-text section-gap" data-action="delete-exercise" data-id="${ex.id}">Oefening verwijderen</button>
+    </main>
+  </div>`;
+}
+
+// ---------- History ----------
+
+function historyScreen() {
+  const sessions = sessionsNewestFirst();
+  const thisYear = new Date().getFullYear();
+  const groups = [];
+  for (const s of sessions) {
+    const d = new Date(s.date);
+    const title = capital(month(d)) + (d.getFullYear() === thisYear ? '' : ` ${d.getFullYear()}`);
+    if (groups.at(-1)?.title === title) groups.at(-1).items.push(s);
+    else groups.push({ title, items: [s] });
+  }
+  const body = groups
+    .map(
+      (g) => `<h2 class="label" style="font-weight:400;margin:16px 0 4px">${esc(g.title)}</h2>${g.items
+        .map((s) => {
+          const d = new Date(s.date);
+          const n = s.logs.length;
+          return `<button class="list-row" data-action="open-session" data-id="${s.id}" style="min-height:60px">
+            <span style="width:64px;font-size:15px">${WEEKDAYS[d.getDay()]} ${d.getDate()}</span>
+            <span class="grow"><span style="font-size:15px">${esc(s.planName)}</span><span class="meta">${n} ${n === 1 ? 'oefening' : 'oefeningen'}</span></span>
+            ${s.heavy ? '<span class="tag">zware dag</span>' : ''}
+            <span class="chevron">${icons.chevron}</span></button>`;
+        })
+        .join('')}`
+    )
+    .join('');
+  const oldest = sessions.at(-1);
+  return `<div class="page">
+    ${header({
+      top: backButton(),
+      body: `<h1>Geschiedenis</h1>${oldest ? `<span class="sub">${sessions.length} ${sessions.length === 1 ? 'training' : 'trainingen'} sinds ${month(oldest.date)}</span>` : ''}`,
+    })}
+    <main class="content">${body || '<p class="muted small">Nog geen trainingen. Start er een vanaf het overzicht.</p>'}</main>
+  </div>`;
+}
+
+function sessionScreen(id) {
+  const s = state.sessions.find((x) => x.id === id);
+  if (!s) return notFound();
+  const logs = [...s.logs].sort((a, b) => a.order - b.order);
+  const rows = logs
+    .map((log, i) => {
+      if (ui.editingLog === `${s.id}:${i}`) {
+        const step = findExercise(log.exerciseId)?.ex.increment ?? 2.5;
+        return `<section class="card" aria-label="${esc(log.exerciseName)}">
+          <h2>${esc(log.exerciseName)}</h2>
+          <div class="divider" style="margin-top:10px"></div>
+          <div class="stepper">
+            ${round('−', 'Gewicht 1 stap lager', 'log-weight', `data-id="${s.id}" data-index="${i}" data-step="${step}" data-delta="-1"`)}
+            <span class="big"><strong>${esc(P.weightText(log.weight))}</strong></span>
+            ${round('+', 'Gewicht 1 stap hoger', 'log-weight', `data-id="${s.id}" data-index="${i}" data-step="${step}" data-delta="1"`)}
+          </div>
+          ${log.reps
+            .map(
+              (r, set) => `<div class="set-row"><span class="set-label">Set ${set + 1}</span>
+              ${round('−', `Set ${set + 1}: 1 rep minder`, 'log-rep', `data-id="${s.id}" data-index="${i}" data-set="${set}" data-delta="-1"`)}
+              <span class="reps">${r}</span>
+              ${round('+', `Set ${set + 1}: 1 rep meer`, 'log-rep', `data-id="${s.id}" data-index="${i}" data-set="${set}" data-delta="1"`)}</div>`
+            )
+            .join('')}
+          <button class="primary compact" data-action="close-log" style="margin-top:10px">Klaar</button>
+        </section>`;
+      }
+      return `<button class="todo-row" data-action="edit-log" data-id="${s.id}" data-index="${i}" aria-label="Aanpassen: ${esc(log.exerciseName)}">
+        <span class="grow" style="flex:1;display:flex;flex-direction:column;gap:1px"><span style="font-size:16px">${esc(log.exerciseName)}</span>
+        <span class="small muted">${esc(P.weightText(log.weight))} · ${esc(log.reps.join(', '))}</span></span>
+        <span class="chevron">${icons.pencil}</span></button>`;
+    })
+    .join('');
+  const del = ui.askDelete
+    ? `<div class="confirm" role="alert"><span>Deze training verwijderen? Dit kun je niet ongedaan maken.</span>
+        <div class="actions"><button class="outline" data-action="cancel-delete">Annuleren</button><button class="danger-fill" data-action="delete-session" data-id="${s.id}">Verwijderen</button></div></div>`
+    : `<button class="text-btn danger-text" data-action="ask-delete">Training verwijderen</button>`;
+
+  return `<div class="page">
+    ${header({ top: backButton(), body: `<span class="caption">${esc(s.planName)}</span><h1>${esc(longDate(s.date))}</h1>` })}
+    <main class="content tight">${rows}</main>
+    <div class="bottom">
+      ${switchRow('heavy-session', 'Zware dag', 'Telt niet mee voor je voorstellen', !!s.heavy, 'toggle-session-heavy')}
+      ${del}
+    </div>
+  </div>`;
+}
+
+function notFound() {
+  return `<div class="page">${header({ top: backButton(), body: '<h1>Niet gevonden</h1>' })}
+    <main class="content"><p class="muted">Dit onderdeel bestaat niet meer.</p><button class="outline" data-action="go" data-to="#/">Naar het overzicht</button></main></div>`;
+}
+
+// ---------- Routing ----------
+
+function route() {
+  const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  if (parts[0] === 'training' && parts[1]) return sessionScreen(parts[1]);
+  if (parts[0] === 'training') return training();
+  if (parts[0] === 'oefening' && parts[1]) return exerciseProgress(parts[1]);
+  if (parts[0] === 'instellingen' && parts[1] === 'oefening') return exerciseSettings(parts[2]);
+  if (parts[0] === 'instellingen') return settings();
+  if (parts[0] === 'geschiedenis') return historyScreen();
+  return overview();
+}
+
+let lastHash = null;
+function render() {
+  const app = document.getElementById('app');
+  const sameScreen = lastHash === location.hash;
+  const scroll = window.scrollY;
+  const active = document.activeElement;
+  const focusKey = active && app.contains(active) ? focusSignature(active) : null;
+  app.innerHTML = route();
+  if (sameScreen) {
+    window.scrollTo(0, scroll);
+    if (focusKey) restoreFocus(focusKey);
+  } else {
+    window.scrollTo(0, 0);
+    ui.editingLog = null;
+    ui.askDelete = false;
+    ui.askStop = false;
+    ui.message = null;
+  }
+  lastHash = location.hash;
+}
+
+function focusSignature(el) {
+  const keys = ['action', 'index', 'set', 'delta', 'id', 'field', 'reps', 'step', 'to'];
+  return keys.map((k) => el.dataset?.[k] ?? '').join('|');
+}
+
+function restoreFocus(signature) {
+  for (const el of document.querySelectorAll('#app button, #app input')) {
+    if (focusSignature(el) === signature) {
+      el.focus({ preventScroll: true });
+      return;
+    }
+  }
+}
+
+// ---------- Actions ----------
+
+const actions = {
+  go: (d) => go(d.to),
+  back: () => back(),
+  'pick-plan': (d) => {
+    state.selectedPlan = Number(d.index);
+    commit();
+  },
+  'open-exercise': (d) => go(`#/oefening/${d.id}`),
+  'open-session': (d) => go(`#/training/${d.id}`),
+  start: () => {
+    const plan = selectedPlan();
+    if (plan) startTraining(plan);
+  },
+  resume: () => go('#/training'),
+  'leave-training': () => go('#/'),
+  'open-entry': (d) => {
+    state.draft.active = Number(d.index);
+    commit();
+  },
+  rep: (d) => {
+    const entry = state.draft.entries[d.index];
+    entry.reps[d.set] = Math.min(50, Math.max(0, entry.reps[d.set] + Number(d.delta)));
+    commit();
+  },
+  weight: (d) => {
+    const entry = state.draft.entries[d.index];
+    const { ex } = findExercise(entry.exerciseId);
+    if (Number(d.delta) < 0 && entry.weight == null) return;
+    const next = (entry.weight ?? 0) + Number(d.delta) * ex.increment;
+    entry.weight = Math.max(0, Math.round(next * 100) / 100);
+    commit();
+  },
+  'add-set': (d) => {
+    const entry = state.draft.entries[d.index];
+    entry.reps.push(entry.reps.at(-1) ?? 8);
+    commit();
+  },
+  'remove-set': (d) => {
+    const entry = state.draft.entries[d.index];
+    if (entry.reps.length > 1) entry.reps.pop();
+    commit();
+  },
+  'accept-in-training': (d) => {
+    const entry = state.draft.entries[d.index];
+    const { ex } = findExercise(entry.exerciseId);
+    const s = P.suggestion(ex, state.sessions);
+    if (!s) return;
+    P.apply(s, ex);
+    entry.weight = ex.weight;
+    entry.reps = entry.reps.map(() => P.target(ex, state.sessions));
+    commit();
+  },
+  'save-entry': (d) => {
+    const draft = state.draft;
+    const i = Number(d.index);
+    draft.entries[i].done = true;
+    const n = draft.entries.length;
+    let next = -1;
+    for (let k = 1; k <= n; k++) {
+      const j = (i + k) % n;
+      if (!draft.entries[j].done) {
+        next = j;
+        break;
+      }
+    }
+    draft.active = next;
+    commit();
+    if (next >= 0) {
+      requestAnimationFrame(() => document.querySelector('.card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    }
+  },
+  'toggle-heavy': () => {
+    state.draft.heavy = !state.draft.heavy;
+    commit();
+  },
+  finish: () => finishTraining(),
+  'ask-stop': () => {
+    ui.askStop = true;
+    render();
+  },
+  'cancel-stop': () => {
+    ui.askStop = false;
+    render();
+  },
+  stop: () => {
+    state.draft = null;
+    S.save(state);
+    go('#/');
+  },
+  'set-goal': (d) => {
+    findExercise(d.id).ex.targetReps = Number(d.reps);
+    commit();
+  },
+  accept: (d) => {
+    const { ex } = findExercise(d.id);
+    const s = P.suggestion(ex, state.sessions);
+    if (s) P.apply(s, ex);
+    commit();
+  },
+  'add-plan': () => {
+    S.createPlan(state);
+    state.selectedPlan = state.plans.length - 1;
+    commit();
+  },
+  'move-plan': (d) => {
+    const plans = sortedPlans();
+    const plan = selectedPlan();
+    const i = plans.indexOf(plan);
+    const j = i + Number(d.delta);
+    if (j < 0 || j >= plans.length) return;
+    [plans[i], plans[j]] = [plans[j], plans[i]];
+    plans.forEach((p, k) => (p.order = k));
+    state.selectedPlan = j;
+    commit();
+  },
+  'delete-plan': () => {
+    const plan = selectedPlan();
+    if (!plan) return;
+    if (!confirm(`${plan.name} verwijderen? De oefeningen van dit schema verdwijnen. Je trainingsgeschiedenis blijft bewaard.`)) return;
+    state.plans = state.plans.filter((p) => p !== plan);
+    if (state.draft?.planId === plan.id) state.draft = null;
+    state.selectedPlan = 0;
+    commit();
+  },
+  'add-exercise': () => {
+    const plan = selectedPlan();
+    if (!plan) return;
+    const ex = S.createExercise(plan);
+    S.save(state);
+    go(`#/instellingen/oefening/${ex.id}`);
+  },
+  counter: (d) => {
+    const { ex } = findExercise(d.id);
+    const v = ex[d.field] + Number(d.delta);
+    if (d.field === 'targetSets') ex.targetSets = Math.min(10, Math.max(1, v));
+    if (d.field === 'repMin') ex.repMin = Math.min(ex.repMax, Math.max(1, v));
+    if (d.field === 'repMax') ex.repMax = Math.min(30, Math.max(ex.repMin, v));
+    commit();
+  },
+  'set-step': (d) => {
+    findExercise(d.id).ex.increment = Number(d.step);
+    commit();
+  },
+  'move-exercise': (d) => {
+    const { plan, ex } = findExercise(d.id);
+    const list = sortedExercises(plan);
+    const i = list.indexOf(ex);
+    const j = i + Number(d.delta);
+    if (j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    list.forEach((e, k) => (e.order = k));
+    commit();
+  },
+  'delete-exercise': (d) => {
+    const { plan, ex } = findExercise(d.id);
+    if (!confirm(`${ex.name} verwijderen? Je trainingsgeschiedenis van deze oefening blijft bewaard.`)) return;
+    plan.exercises = plan.exercises.filter((e) => e !== ex);
+    if (state.draft) state.draft.entries = state.draft.entries.filter((e) => e.exerciseId !== ex.id);
+    S.save(state);
+    go('#/instellingen');
+  },
+  export: () => {
+    const blob = new Blob([S.exportJSON(state)], { type: 'application/json' });
+    const stamp = new Date().toISOString().slice(0, 10);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `jeffit-backup-${stamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    state.lastBackup = new Date().toISOString();
+    ui.message = 'Backup gemaakt. Bewaar het bestand op een veilige plek.';
+    commit();
+  },
+  'edit-log': (d) => {
+    ui.editingLog = `${d.id}:${d.index}`;
+    render();
+  },
+  'close-log': () => {
+    ui.editingLog = null;
+    render();
+  },
+  'log-weight': (d) => {
+    const log = sortedLogs(d.id)[d.index];
+    if (Number(d.delta) < 0 && log.weight == null) return;
+    log.weight = Math.max(0, Math.round(((log.weight ?? 0) + Number(d.delta) * Number(d.step)) * 100) / 100);
+    commit();
+  },
+  'log-rep': (d) => {
+    const log = sortedLogs(d.id)[d.index];
+    log.reps[d.set] = Math.min(50, Math.max(0, log.reps[d.set] + Number(d.delta)));
+    commit();
+  },
+  'toggle-session-heavy': () => {
+    const s = state.sessions.find((x) => location.hash.endsWith(x.id));
+    if (s) s.heavy = !s.heavy;
+    commit();
+  },
+  'ask-delete': () => {
+    ui.askDelete = true;
+    render();
+  },
+  'cancel-delete': () => {
+    ui.askDelete = false;
+    render();
+  },
+  'delete-session': (d) => {
+    state.sessions = state.sessions.filter((s) => s.id !== d.id);
+    S.save(state);
+    back('#/geschiedenis');
+  },
+};
+
+function sortedLogs(sessionId) {
+  const s = state.sessions.find((x) => x.id === sessionId);
+  return [...s.logs].sort((a, b) => a.order - b.order);
+}
+
+document.addEventListener('click', (event) => {
+  const el = event.target.closest('[data-action]');
+  if (!el || el.disabled) return;
+  const handler = actions[el.dataset.action];
+  if (handler) {
+    event.preventDefault();
+    handler(el.dataset, el);
+  }
+});
+
+// Text fields save while typing, without re-rendering (keeps the keyboard open).
+document.addEventListener('input', (event) => {
+  const el = event.target;
+  const field = el.dataset?.field;
+  if (!field) return;
+  if (field === 'plan-name') selectedPlan().name = el.value;
+  if (field === 'plan-note') selectedPlan().note = el.value;
+  if (field === 'ex-name') {
+    findExercise(el.dataset.id).ex.name = el.value;
+    const title = document.getElementById('ex-title');
+    if (title) title.textContent = el.value || 'Oefening';
+  }
+  if (field === 'ex-notes') findExercise(el.dataset.id).ex.notes = el.value;
+  if (field === 'ex-weight') {
+    const n = parseNumber(el.value);
+    if (n !== undefined) findExercise(el.dataset.id).ex.weight = n;
+  }
+  saveQuietly();
+});
+
+document.addEventListener('change', async (event) => {
+  const el = event.target;
+  if (el.dataset?.field === 'plan-name') render();
+  if (el.dataset?.field !== 'import' || !el.files?.length) return;
+  try {
+    const text = await el.files[0].text();
+    const imported = S.importJSON(text);
+    const count = imported.sessions.length;
+    if (!confirm(`Backup terugzetten? Je huidige data wordt vervangen door ${count} ${count === 1 ? 'training' : 'trainingen'} uit de backup.`)) {
+      el.value = '';
+      return;
+    }
+    state = imported;
+    S.save(state);
+    ui.message = 'Backup teruggezet.';
+    render();
+  } catch (err) {
+    ui.message = `Terugzetten lukte niet: ${err.message}`;
+    render();
+  }
+});
+
+window.addEventListener('hashchange', render);
+
+// ---------- Startup, offline and updates ----------
+
+async function checkForUpdate() {
+  if (IS_LOCAL) return;
+  try {
+    const res = await fetch('version.json', { cache: 'no-store' });
+    const { build } = await res.json();
+    const typing = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
+    if (build && build !== BUILD && !typing) location.reload();
+  } catch {
+    /* offline */
+  }
+}
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch((err) => console.warn('Service worker niet geregistreerd', err));
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') checkForUpdate();
+});
+
+S.persist().then((ok) => {
+  ui.persisted = ok;
+  if (location.hash.startsWith('#/instellingen')) render();
+});
+
+render();

@@ -1,67 +1,81 @@
 # Jeffit
 
-Jeffreys eigen fitness-app voor iPhone. Doel: gymschema's bijhouden (oefeningen, sets, reps, gewicht) en verantwoord progressive overload bereiken, zonder te snel te gaan en blessures te krijgen.
+Jeffreys eigen fitness-app. Doel: gymschema's bijhouden (oefeningen, sets, reps, gewicht) en verantwoord progressive overload bereiken, zonder te snel te gaan en blessures te krijgen.
+
+**De web-app (PWA) in `web/` is leidend.** De native iOS-app in `Jeffit/` blijft staan als referentie, maar wordt niet meer ontwikkeld.
 
 ## Werkwijze
 - Voertaal Nederlands, ook alle UI-copy (kalm, concreet, direct).
 - Liever bullets dan lange alinea's. Geen em dashes.
 - Stel vragen als iets onduidelijk is.
+- Jeffrey is designer, geen developer: leg git- en techbegrippen kort in gewone taal uit.
+- Eerst ontwerpen in het canvas en laten goedkeuren, dan bouwen. Kleine wijzigingen mogen direct.
 
-## Techniek
-- Native iOS-app in SwiftUI + SwiftData, iOS 17+, alleen iPhone (`TARGETED_DEVICE_FAMILY = 1`).
-- Bundle ID `app.jeffit.tracker`, gesigned met een gratis Apple ID (Personal Team).
-- De app verloopt na 7 dagen; Jeffrey installeert hem dan opnieuw via Xcode. Data blijft bewaard zolang de app niet verwijderd wordt.
-- Jeffreys setup: Xcode 27.2, iPhone 16 Pro Max op iOS 27.3 bèta.
+## Web-app: techniek
+- Gewoon HTML, CSS en vanilla JavaScript (ES modules). **Geen build-stap, geen node_modules, geen frameworks.**
+- Gehost op GitHub Pages. Een push naar `main` staat binnen ongeveer een minuut live.
+- Jeffrey zet de app in Safari op zijn iPhone op het beginscherm.
+- Data staat alleen lokaal in `localStorage` (sleutel `jeffit.v1`), met `navigator.storage.persist()`. Export en import als JSON in Instellingen > Backup.
 
-## Bouwen (na elke wijziging)
-Xcode 27.2 staat op `/Applications/Xcode-26.6.app` (hernoemd), terwijl `xcode-select` naar Xcode 26.2 wijst. Bouw daarom met `DEVELOPER_DIR`:
+## Web-app: structuur (`web/`)
+- `index.html`: de schil. Laadt `style.css` en `app.js`.
+- `app.js`: alle schermen, routing via de hash, acties via `data-action` en event delegation.
+  - `#/` Overzicht: groeigrafiek, weekoverzicht, schematabs, oefeningenlijst, Start of "Ga verder".
+  - `#/training` Training: actieve oefening opengeklapt, Opslaan en volgende, Zware dag, Training afronden. Het concept staat in `state.draft` en overleeft herladen.
+  - `#/oefening/<id>` Progressie van één oefening: grafiek, repdoel-ladder, voorstel, geschiedenis.
+  - `#/instellingen` Schema's, oefeningen, volgorde, backup. `#/instellingen/oefening/<id>` Oefening instellen.
+  - `#/geschiedenis` Alle trainingen per maand. `#/training/<sessionId>` Training bekijken, aanpassen, zware dag, verwijderen.
+- `progression.js`: de progressie-logica, zonder DOM. Getest in `tests/progression.test.js`.
+- `store.js`: opslag, seed (Schema A en B), normaliseren, export en import.
+- `style.css`: alle stijl, met tokens als CSS-variabelen bovenaan.
+- `sw.js`: service worker. Network-first (met `cache: 'no-cache'`), cache als terugval voor offline. `skipWaiting` + `clients.claim`.
+- `version.json`: versie van de deploy. De app vergelijkt die bij terugkeren naar de app en herlaadt als er een nieuwe versie is.
+- `manifest.webmanifest`, `icons/` (180, 192, 512 px, gemaakt uit de app-icon).
+- `package.json`: alleen `"type": "module"` en het testscript, geen dependencies.
 
+## Datamodel (`localStorage`, `jeffit.v1`)
+- `plans[]`: `{ id, name, note, order, exercises[] }`
+- `exercises[]`: `{ id, name, order, weight (kg of null), increment, targetSets, repMin, repMax, targetReps (null = afleiden), notes, lastIncreaseDate }`
+- `sessions[]`: `{ id, date (ISO), planId, planName, heavy, logs[] }`, met `logs[]`: `{ exerciseId, exerciseName, order, weight, reps[] }`
+- `draft`: de training die bezig is, of `null`. `selectedPlan`, `lastBackup`.
+- Nieuwe velden altijd een standaardwaarde geven in `normalize()` in `store.js`, zodat oude backups blijven werken. Jeffrey heeft echte data op zijn telefoon.
+
+## Progressie-logica (double progression met repdoel)
+- Elke oefening heeft een repbereik (standaard 8 tot 12), sets (standaard 3) en een stapgrootte in kg.
+- Repdoel: één getal binnen het bereik. Leeg = afgeleid uit de laatste training op het huidige gewicht.
+- Voorstellen, nooit automatisch, Jeffrey bevestigt altijd zelf:
+  - Alle sets op het repdoel gehaald (1 training): voorstel 1 rep meer.
+  - 2 trainingen alle sets op het maximum: voorstel 1 stap zwaarder. Daarna begint het repdoel weer op het minimum.
+  - 2 trainingen onder het minimum: voorstel 1 stap terug.
+- Doel niet gehaald: het doel blijft staan. Het repdoel is zelf te verzetten via de ladder.
+- Zware dag: telt niet mee voor voorstellen, staat wel in de geschiedenis.
+- Alleen trainingen op het huidige gewicht tellen mee. Techniek wordt niet bijgehouden.
+- Grafiek op het Overzicht: gemiddelde groei van het werkgewicht in procent over alle oefeningen.
+
+## Lokaal draaien en testen
 ```bash
-DEVELOPER_DIR=/Applications/Xcode-26.6.app/Contents/Developer xcodebuild -project Jeffit.xcodeproj -scheme Jeffit -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+cd web && python3 -m http.server 8765
 ```
+- Open http://localhost:8765. In Claude Code: `.claude/launch.json` sluit de Browser aan op poort 8765 (start de server eerst zelf; macOS laat de app-server niet in Documenten lezen).
+- Tests: `cd web && node --test` (ingebouwde testrunner van Node, geen installatie nodig).
+- Test op telefoonformaat (375 × 812).
 
-- Controleer op `** BUILD SUCCEEDED **` en loop `error:`/`warning:` regels na.
-- Er is geen gedeeld scheme; xcodebuild maakt het `Jeffit`-scheme automatisch aan.
+## Deploy
+- `.github/workflows/pages.yml`: bij elke push naar `main` (wijzigingen in `web/`) draaien de tests, wordt `__BUILD__` in `app.js`, `sw.js` en `version.json` vervangen door datum, tijd en commit, en gaat `web/` (zonder `tests/` en `package.json`) naar GitHub Pages.
+- Het versienummer staat onderaan het Overzicht en in Instellingen. Lokaal staat er "lokale versie".
+- GitHub Pages moet in de repo op Settings > Pages > Source: **GitHub Actions** staan.
 
 ## Ontwerp
 - Ontwerpcanvas met alle schermen, besluiten en klikbaar prototype: https://claude.ai/artifact/Hzf9VLGdodTU8J3UGu6rXx
-- Werkwijze: eerst in het canvas ontwerpen en laten goedkeuren, dan pas in de app bouwen.
-- Stijl: antraciet (`ink` #1D1D1D) met een crème kop (`cream` #EBE7E0), Avenir Next, rustig en minimaal. Alle tokens en bouwstenen staan in `Jeffit/Theme.swift`.
-- Elk scherm: crème kop met vaste minimale hoogte (navigatie boven, titel onder), donkere inhoud eronder. Systeemnavigatiebalk is verborgen; swipe-terug werkt via een extensie in `Theme.swift`.
-- Testen: bouw voor de simulator en loop de flow door (`-destination 'generic/platform=iOS Simulator'`).
+- Stijl: antraciet (#1D1D1D) met een crème kop (#EBE7E0), Avenir Next, rustig en minimaal. Geen licht/donker-wissel, geen accentkleur.
+- Elk scherm: crème kop (navigatie boven, titel onder), donkere inhoud eronder. Tapdoelen minimaal 44 px.
+- App-icon: JEFFIT in Avenir Next Condensed Bold, crème op antraciet.
 
-## Structuur
-- `Jeffit.xcodeproj` gebruikt een file-system synchronized group: nieuwe bestanden in `Jeffit/` worden automatisch meegenomen. De pbxproj hoeft niet aangepast te worden.
-- `Jeffit/JeffitApp.swift`: app-entry, `RootView` (NavigationStack met `Router` en `Route`), `Page` (kop + donkere inhoud).
-- `Jeffit/Models.swift`: SwiftData-modellen `WorkoutPlan`, `Exercise`, `WorkoutSession`, `ExerciseLog`, plus helpers `kgString`, `weightText` en `dutch` (nl-locale).
-- `Jeffit/Progression.swift`: repdoel, voorstellen en groeigrafiek (enum `Progression`).
-- `Jeffit/Theme.swift`: kleuren, letter, kop, knoppen, steppers, schakelaar, datumteksten.
-- `Jeffit/SeedData.swift`: zet bij de eerste start schema A en B in de app (vlag `jeffit.didSeed.v1` in UserDefaults).
-- `Jeffit/Views/`:
-  - `OverviewView`: groeigrafiek, weekoverzicht, schematabs, oefeningenlijst, Start.
-  - `TrainingView`: training loggen, één oefening opengeklapt; slaat pas op bij "Training afronden".
-  - `ExerciseProgressView`: grafiek, repdoel-ladder met voorstel, geschiedenis van één oefening.
-  - `SettingsView`: schema's en oefeningen (`SettingsView`, `ExerciseSettingsView`).
-  - `HistoryView`: alle trainingen per maand, en `SessionView` om een training aan te passen of te verwijderen.
+## Native iOS-app (referentie, niet meer in ontwikkeling)
+- SwiftUI + SwiftData in `Jeffit/`, zelfde schermen en logica als de web-app.
+- Bouwen: `DEVELOPER_DIR=/Applications/Xcode-26.6.app/Contents/Developer xcodebuild -project Jeffit.xcodeproj -scheme Jeffit -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build` (Xcode 27.2 staat hernoemd als Xcode-26.6.app).
+- Gratis Apple ID: de app verloopt na 7 dagen. Data in de native app staat los van de web-app.
 
-## Data op de telefoon: voorzichtig met het schema
-Jeffrey heeft echte trainingsdata in de app. SwiftData migreert lichte wijzigingen automatisch, maar:
-- Nieuwe properties op een `@Model` krijgen altijd een defaultwaarde of zijn optioneel.
-- Properties niet hernoemen of verwijderen zonder migratieplan (VersionedSchema / SchemaMigrationPlan). Overleg eerst.
-- `statusRaw` slaat `ProgressStatus.rawValue` op; bestaande rawValues niet wijzigen.
-
-## Progressie-logica (double progression met repdoel)
-- Elke oefening heeft een repbereik (standaard 8 tot 12), sets (standaard 3) en een stapgrootte (`increment`, in kg).
-- Repdoel (`targetReps`): één getal binnen het bereik. Leeg = afgeleid uit de laatste training op dit gewicht.
-- Voorstellen (`Progression.suggestion`), nooit automatisch, Jeffrey bevestigt altijd zelf:
-  - Alle sets op het repdoel gehaald (1 training): voorstel 1 rep meer.
-  - 2 trainingen alle sets op het maximum: voorstel 1 stap zwaarder. Na de verhoging begint het repdoel weer op het minimum.
-  - 2 trainingen onder het minimum: voorstel 1 stap terug.
-- Doel niet gehaald: het doel blijft staan. Het repdoel kan zelf lager of hoger gezet worden via de ladder.
-- Zware dag (`WorkoutSession.isHeavyDay`): telt niet mee voor voorstellen, staat wel in de geschiedenis.
-- Alleen logs op het huidige gewicht tellen mee. Techniek wordt niet meer bijgehouden (`techniqueGood` blijft in het model voor oude data).
-- `statusRaw`/`ProgressStatus` worden niet meer gebruikt in de UI, maar blijven in het model staan voor bestaande data.
-
-## Ideeën en open punten
-- Apple Watch-app. Jeffrey gebruikt zijn Watch al als rusttimer.
-- Uit de UX-review nog open: rusttimer na een set, tonen welk schema aan de beurt is, lege toestanden, ongedaan maken, toegankelijkheid van grote tekst, volgorde van oefeningen aanpassen.
+## Open punten
+- Uit de UX-review: rusttimer na een set, tonen welk schema aan de beurt is, lege toestanden, ongedaan maken.
+- Data uit de native app overzetten naar de web-app (export in de native app bestaat nog niet).
