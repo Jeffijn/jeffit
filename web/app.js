@@ -92,13 +92,6 @@ function round(symbol, label, action, data = '') {
   return `<button class="round" data-action="${action}" ${data} aria-label="${esc(label)}">${symbol}</button>`;
 }
 
-function switchRow(id, title, sub, on, action) {
-  return `<button class="switch-row" role="switch" aria-checked="${on}" data-action="${action}" aria-labelledby="${id}">
-    <span class="grow"><span id="${id}">${esc(title)}</span><span class="small muted">${esc(sub)}</span></span>
-    <span class="track" aria-hidden="true"></span>
-  </button>`;
-}
-
 function lineChart(values, height) {
   if (values.length < 2) return '';
   const w = 342;
@@ -226,23 +219,49 @@ function overview() {
       ${plan ? planPicker('pick-plan') : ''}
       <div style="margin-top:8px">${list}</div>
     </main>
-    <div class="bottom plain">${start}${versionLine()}</div>
+    <div class="bottom plain">${start}</div>
   </div>`;
 }
 
 // ---------- Training ----------
 
+const FEELINGS = [
+  { value: 'minder', label: 'Mindere dag', hint: 'Deze training telt niet mee voor je voorstellen.' },
+  { value: 'normaal', label: 'Normaal', hint: '' },
+  { value: 'lekker', label: 'Ging erg lekker', hint: '' },
+];
+
+const FEELING_TAG = { minder: 'mindere dag', lekker: 'ging lekker' };
+
+function feelingTag(feeling) {
+  return FEELING_TAG[feeling] ? `<span class="tag">${FEELING_TAG[feeling]}</span>` : '';
+}
+
+/** Three options as a radio group. `action` gets data-value. */
+function feelingPicker(current, action, id) {
+  const hint = FEELINGS.find((f) => f.value === current)?.hint ?? '';
+  return `<div class="feeling">
+    <span class="label" id="${id}">Hoe ging het?</span>
+    <div class="picker" role="radiogroup" aria-labelledby="${id}">${FEELINGS.map(
+      (f) =>
+        `<button role="radio" aria-checked="${f.value === current}" aria-pressed="${f.value === current}" data-action="${action}" data-value="${f.value}">${f.label}</button>`
+    ).join('')}</div>
+    ${hint ? `<span class="small muted">${hint}</span>` : ''}
+  </div>`;
+}
+
 function startTraining(plan) {
   state.draft = {
     planId: plan.id,
     startedAt: new Date().toISOString(),
-    heavy: false,
-    active: 0,
+    feeling: 'normaal',
     entries: sortedExercises(plan).map((ex) => ({
       exerciseId: ex.id,
       weight: ex.weight,
       reps: Array(Math.max(ex.targetSets, 1)).fill(P.target(ex, state.sessions)),
       done: false,
+      expanded: false,
+      dirty: false,
     })),
   };
   ui.askStop = false;
@@ -264,7 +283,7 @@ function training() {
   const rows = draft.entries
     .map((entry, i) => {
       const { ex } = findExercise(entry.exerciseId);
-      return draft.active === i ? activeCard(entry, ex, i) : todoRow(entry, ex, i);
+      return entry.expanded ? openCard(entry, ex, i) : todoRow(entry, ex, i);
     })
     .join('');
 
@@ -281,16 +300,25 @@ function training() {
              <h1 style="font-size:28px">${esc(plan.name)}</h1>
              <div class="bars" aria-hidden="true">${draft.entries.map((e) => `<span class="${e.done ? 'done' : ''}"></span>`).join('')}</div>`,
     })}
-    <main class="content tight">${rows}</main>
+    <main class="content tight">
+      <p class="small muted" style="margin:4px 8px 4px">Vink af wat je gedaan hebt. Tik op een oefening om gewicht of reps aan te passen.</p>
+      ${rows}
+    </main>
     <div class="bottom">
-      ${switchRow('heavy', 'Zware dag', 'Deze training telt niet mee voor je voorstellen', draft.heavy, 'toggle-heavy')}
+      ${feelingPicker(draft.feeling ?? 'normaal', 'set-feeling', 'feeling-training')}
       <button class="primary" data-action="finish">Training afronden</button>
       ${stop}
     </div>
   </div>`;
 }
 
-function activeCard(entry, ex, i) {
+function checkButton(entry, ex, i) {
+  return `<button class="check-btn" data-action="toggle-done" data-index="${i}" role="checkbox" aria-checked="${entry.done}" aria-label="${esc(`${ex.name} afvinken`)}">
+    <span class="circle ${entry.done ? 'done' : ''}" aria-hidden="true">${entry.done ? '✓' : ''}</span>
+  </button>`;
+}
+
+function openCard(entry, ex, i) {
   const s = P.suggestion(ex, state.sessions);
   const suggestionRow = s
     ? `<div class="suggest"><span>${esc(P.reason(s, ex, state.sessions))}</span><button class="outline" data-action="accept-in-training" data-index="${i}">${esc(P.actionTitle(s))}</button></div>`
@@ -304,7 +332,13 @@ function activeCard(entry, ex, i) {
     )
     .join('');
   return `<section class="card" aria-label="${esc(ex.name)}">
-    <div class="row-between" style="align-items:baseline"><h2>${esc(ex.name)}</h2><span class="small muted" style="white-space:nowrap">doel ${entry.reps.length} × ${P.target(ex, state.sessions)}</span></div>
+    <div class="card-head">
+      ${checkButton(entry, ex, i)}
+      <button class="card-title" data-action="toggle-expand" data-index="${i}" aria-expanded="true">
+        <span class="grow"><span style="font-size:18px">${esc(ex.name)}</span><span class="small muted">doel ${entry.reps.length} × ${P.target(ex, state.sessions)}</span></span>
+        <span class="chevron up" aria-hidden="true">${icons.chevron}</span>
+      </button>
+    </div>
     ${ex.notes ? `<p class="small muted" style="margin:2px 0 0">${esc(ex.notes)}</p>` : ''}
     ${suggestionRow}
     <div class="divider" style="margin-top:10px"></div>
@@ -318,7 +352,7 @@ function activeCard(entry, ex, i) {
       <button data-action="add-set" data-index="${i}">+ Set</button>
       ${entry.reps.length > 1 ? `<button data-action="remove-set" data-index="${i}">− Set</button>` : ''}
     </div>
-    <button class="primary compact" data-action="save-entry" data-index="${i}" style="margin-top:6px">Opslaan en volgende</button>
+    ${entry.dirty ? `<button class="primary compact" data-action="save-entry" data-index="${i}" style="margin-top:6px">Opslaan</button>` : ''}
   </section>`;
 }
 
@@ -327,13 +361,16 @@ function todoRow(entry, ex, i) {
   const sub = entry.done
     ? `${P.weightText(entry.weight)} · ${entry.reps.join(', ')}`
     : `${entry.reps.length} × ${goal} reps · ${P.weightText(entry.weight)}`;
-  return `<button class="todo-row" data-action="open-entry" data-index="${i}" aria-label="${esc(`${ex.name}, ${entry.done ? 'gedaan' : 'nog te doen'}. ${sub}`)}">
-    <span class="circle ${entry.done ? 'done' : ''}" aria-hidden="true">${entry.done ? '✓' : ''}</span>
-    <span class="grow" style="flex:1;display:flex;flex-direction:column;gap:1px">
-      <span style="font-size:16px;${entry.done ? 'color:var(--muted)' : ''}">${esc(ex.name)}</span>
-      <span class="small muted">${esc(sub)}</span>
-    </span>
-  </button>`;
+  return `<div class="todo-row">
+    ${checkButton(entry, ex, i)}
+    <button class="todo-title" data-action="toggle-expand" data-index="${i}" aria-expanded="false" aria-label="${esc(`${ex.name}. ${sub}. Openen om aan te passen`)}">
+      <span class="grow">
+        <span style="font-size:16px;${entry.done ? 'color:var(--muted)' : ''}">${esc(ex.name)}</span>
+        <span class="small muted">${esc(sub)}</span>
+      </span>
+      <span class="chevron" aria-hidden="true">${icons.chevron}</span>
+    </button>
+  </div>`;
 }
 
 function finishTraining() {
@@ -346,7 +383,7 @@ function finishTraining() {
       date: new Date().toISOString(),
       planId: plan?.id ?? null,
       planName: plan?.name ?? 'Training',
-      heavy: draft.heavy,
+      feeling: draft.feeling ?? 'normaal',
       logs: done.map(({ e, i }) => {
         const { ex } = findExercise(e.exerciseId);
         ex.weight = e.weight;
@@ -393,7 +430,7 @@ function exerciseProgress(id) {
           (l) => `<button class="list-row" data-action="open-session" data-id="${l.sessionId}" style="min-height:52px">
           <span class="muted" style="width:84px;font-size:14px">${esc(shortDate(l.date))}</span>
           <span class="grow" style="font-size:15px">${esc(l.reps.join(', '))}</span>
-          ${l.heavy ? '<span class="tag">zware dag</span>' : ''}
+          ${feelingTag(l.feeling)}
           <span class="value" style="font-size:15px">${esc(P.weightText(l.weight))}</span>
         </button>`
         )
@@ -531,7 +568,7 @@ function historyScreen() {
           return `<button class="list-row" data-action="open-session" data-id="${s.id}" style="min-height:60px">
             <span style="width:64px;font-size:15px">${WEEKDAYS[d.getDay()]} ${d.getDate()}</span>
             <span class="grow"><span style="font-size:15px">${esc(s.planName)}</span><span class="meta">${n} ${n === 1 ? 'oefening' : 'oefeningen'}</span></span>
-            ${s.heavy ? '<span class="tag">zware dag</span>' : ''}
+            ${feelingTag(s.feeling)}
             <span class="chevron">${icons.chevron}</span></button>`;
         })
         .join('')}`
@@ -589,7 +626,7 @@ function sessionScreen(id) {
     ${header({ top: backButton(), body: `<span class="caption">${esc(s.planName)}</span><h1>${esc(longDate(s.date))}</h1>` })}
     <main class="content tight">${rows}</main>
     <div class="bottom">
-      ${switchRow('heavy-session', 'Zware dag', 'Telt niet mee voor je voorstellen', !!s.heavy, 'toggle-session-heavy')}
+      ${feelingPicker(s.feeling ?? 'normaal', 'set-session-feeling', 'feeling-session')}
       ${del}
     </div>
   </div>`;
@@ -665,13 +702,24 @@ const actions = {
   },
   resume: () => go('#/training'),
   'leave-training': () => go('#/'),
-  'open-entry': (d) => {
-    state.draft.active = Number(d.index);
+  'toggle-expand': (d) => {
+    const entry = state.draft.entries[d.index];
+    entry.expanded = !entry.expanded;
+    commit();
+  },
+  'toggle-done': (d) => {
+    const entry = state.draft.entries[d.index];
+    entry.done = !entry.done;
+    if (entry.done) {
+      entry.expanded = false;
+      entry.dirty = false;
+    }
     commit();
   },
   rep: (d) => {
     const entry = state.draft.entries[d.index];
     entry.reps[d.set] = Math.min(50, Math.max(0, entry.reps[d.set] + Number(d.delta)));
+    entry.dirty = true;
     commit();
   },
   weight: (d) => {
@@ -680,16 +728,19 @@ const actions = {
     if (Number(d.delta) < 0 && entry.weight == null) return;
     const next = (entry.weight ?? 0) + Number(d.delta) * ex.increment;
     entry.weight = Math.max(0, Math.round(next * 100) / 100);
+    entry.dirty = true;
     commit();
   },
   'add-set': (d) => {
     const entry = state.draft.entries[d.index];
     entry.reps.push(entry.reps.at(-1) ?? 8);
+    entry.dirty = true;
     commit();
   },
   'remove-set': (d) => {
     const entry = state.draft.entries[d.index];
     if (entry.reps.length > 1) entry.reps.pop();
+    entry.dirty = true;
     commit();
   },
   'accept-in-training': (d) => {
@@ -700,29 +751,18 @@ const actions = {
     P.apply(s, ex);
     entry.weight = ex.weight;
     entry.reps = entry.reps.map(() => P.target(ex, state.sessions));
+    entry.dirty = true;
     commit();
   },
   'save-entry': (d) => {
-    const draft = state.draft;
-    const i = Number(d.index);
-    draft.entries[i].done = true;
-    const n = draft.entries.length;
-    let next = -1;
-    for (let k = 1; k <= n; k++) {
-      const j = (i + k) % n;
-      if (!draft.entries[j].done) {
-        next = j;
-        break;
-      }
-    }
-    draft.active = next;
+    const entry = state.draft.entries[d.index];
+    entry.done = true;
+    entry.dirty = false;
+    entry.expanded = false;
     commit();
-    if (next >= 0) {
-      requestAnimationFrame(() => document.querySelector('.card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-    }
   },
-  'toggle-heavy': () => {
-    state.draft.heavy = !state.draft.heavy;
+  'set-feeling': (d) => {
+    state.draft.feeling = d.value;
     commit();
   },
   finish: () => finishTraining(),
@@ -844,9 +884,9 @@ const actions = {
     log.reps[d.set] = Math.min(50, Math.max(0, log.reps[d.set] + Number(d.delta)));
     commit();
   },
-  'toggle-session-heavy': () => {
+  'set-session-feeling': (d) => {
     const s = state.sessions.find((x) => location.hash.endsWith(x.id));
-    if (s) s.heavy = !s.heavy;
+    if (s) s.feeling = d.value;
     commit();
   },
   'ask-delete': () => {

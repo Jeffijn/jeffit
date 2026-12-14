@@ -25,12 +25,12 @@ function exercise(overrides = {}) {
 }
 
 let day = 0;
-function session(reps, { weight = 36, heavy = false, exerciseId = 'ex1' } = {}) {
+function session(reps, { weight = 36, feeling = 'normaal', heavy, exerciseId = 'ex1' } = {}) {
   day += 1;
   return {
     id: `s${day}`,
     date: new Date(2026, 10, day, 18).toISOString(),
-    heavy,
+    ...(heavy === undefined ? { feeling } : { heavy }),
     planName: 'Schema B',
     logs: [{ exerciseId, exerciseName: 'Chest-supported row', order: 0, weight, reps }],
   };
@@ -84,11 +84,21 @@ test('2 trainingen onder het minimum: voorstel voor 1 stap terug', () => {
   assert.deepEqual(suggestion(exercise(), sessions), { type: 'lessWeight', weight: 33.5 });
 });
 
-test('een zware dag telt niet mee voor voorstellen', () => {
+test('een mindere dag telt niet mee voor voorstellen', () => {
+  const sessions = [session([12, 12, 12]), session([12, 12, 12], { feeling: 'minder' })];
+  assert.equal(suggestion(exercise({ targetReps: 12 }), sessions), null);
+  const tired = [session([6, 6, 6], { feeling: 'minder' }), session([6, 6, 6], { feeling: 'minder' })];
+  assert.equal(suggestion(exercise(), tired), null);
+});
+
+test('een lekkere dag telt gewoon mee', () => {
+  const sessions = [session([12, 12, 12], { feeling: 'lekker' }), session([12, 12, 12])];
+  assert.deepEqual(suggestion(exercise({ targetReps: 12 }), sessions), { type: 'moreWeight', weight: 38.5 });
+});
+
+test('oude data met zware dag telt als mindere dag', () => {
   const sessions = [session([12, 12, 12]), session([12, 12, 12], { heavy: true })];
   assert.equal(suggestion(exercise({ targetReps: 12 }), sessions), null);
-  const tired = [session([6, 6, 6], { heavy: true }), session([6, 6, 6], { heavy: true })];
-  assert.equal(suggestion(exercise(), tired), null);
 });
 
 test('alleen logs op het huidige gewicht tellen mee', () => {

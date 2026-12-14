@@ -111,8 +111,18 @@ export function normalize(data) {
   }
   for (const s of data.sessions) {
     s.id ??= uid();
-    s.heavy ??= false;
     s.logs ??= [];
+    // 'Zware dag' (heavy) became a choice of three: minder, normaal, lekker.
+    s.feeling ??= s.heavy ? 'minder' : 'normaal';
+    delete s.heavy;
+  }
+  if (data.draft) {
+    data.draft.feeling ??= data.draft.heavy ? 'minder' : 'normaal';
+    delete data.draft.heavy;
+    for (const e of data.draft.entries ?? []) {
+      e.expanded ??= false;
+      e.dirty ??= false;
+    }
   }
   data.version = SCHEMA_VERSION;
   data.draft ??= null;

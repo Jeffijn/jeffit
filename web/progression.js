@@ -6,7 +6,7 @@
 //   After the increase the goal starts at the bottom of the range again.
 // - Below the range in 2 sessions: suggest 1 step back.
 // Nothing changes by itself: the user confirms every suggestion.
-// Sessions marked as a heavy day don't count. Only logs at the current
+// Sessions marked as a 'mindere dag' don't count. Only logs at the current
 // working weight count.
 
 export const WEIGHT_SESSIONS_NEEDED = 2;
@@ -26,13 +26,18 @@ export function weightText(weight) {
 
 // ---- Logs ----
 
+/** 'minder' (doesn't count), 'normaal' or 'lekker'. Older data used a heavy flag. */
+export function feelingOf(session) {
+  return session.feeling ?? (session.heavy ? 'minder' : 'normaal');
+}
+
 /** All logs of an exercise, newest first, with date and heavy flag of their session. */
 export function logsFor(exercise, sessions) {
   const out = [];
   for (const session of sessions) {
     for (const log of session.logs) {
       if (log.exerciseId === exercise.id) {
-        out.push({ ...log, date: session.date, heavy: !!session.heavy, sessionId: session.id });
+        out.push({ ...log, date: session.date, feeling: feelingOf(session), heavy: feelingOf(session) === 'minder', sessionId: session.id });
       }
     }
   }

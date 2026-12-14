@@ -21,10 +21,10 @@ Jeffreys eigen fitness-app. Doel: gymschema's bijhouden (oefeningen, sets, reps,
 - `index.html`: de schil. Laadt `style.css` en `app.js`.
 - `app.js`: alle schermen, routing via de hash, acties via `data-action` en event delegation.
   - `#/` Overzicht: groeigrafiek, weekoverzicht, schematabs, oefeningenlijst, Start of "Ga verder".
-  - `#/training` Training: actieve oefening opengeklapt, Opslaan en volgende, Zware dag, Training afronden. Het concept staat in `state.draft` en overleeft herladen.
+  - `#/training` Training: alle oefeningen ingeklapt. Afvinken via het rondje, openklappen om gewicht of reps aan te passen; "Opslaan" verschijnt pas na een wijziging. Onderin "Hoe ging het?" (Mindere dag, Normaal, Ging erg lekker) en Training afronden. Het concept staat in `state.draft` en overleeft herladen.
   - `#/oefening/<id>` Progressie van één oefening: grafiek, repdoel-ladder, voorstel, geschiedenis.
   - `#/instellingen` Schema's, oefeningen, volgorde, backup. `#/instellingen/oefening/<id>` Oefening instellen.
-  - `#/geschiedenis` Alle trainingen per maand. `#/training/<sessionId>` Training bekijken, aanpassen, zware dag, verwijderen.
+  - `#/geschiedenis` Alle trainingen per maand. `#/training/<sessionId>` Training bekijken, aanpassen, dag-gevoel wijzigen, verwijderen.
 - `progression.js`: de progressie-logica, zonder DOM. Getest in `tests/progression.test.js`.
 - `store.js`: opslag, seed (Schema A en B), normaliseren, export en import.
 - `style.css`: alle stijl, met tokens als CSS-variabelen bovenaan.
@@ -36,7 +36,7 @@ Jeffreys eigen fitness-app. Doel: gymschema's bijhouden (oefeningen, sets, reps,
 ## Datamodel (`localStorage`, `jeffit.v1`)
 - `plans[]`: `{ id, name, note, order, exercises[] }`
 - `exercises[]`: `{ id, name, order, weight (kg of null), increment, targetSets, repMin, repMax, targetReps (null = afleiden), notes, lastIncreaseDate }`
-- `sessions[]`: `{ id, date (ISO), planId, planName, heavy, logs[] }`, met `logs[]`: `{ exerciseId, exerciseName, order, weight, reps[] }`
+- `sessions[]`: `{ id, date (ISO), planId, planName, feeling ('minder' | 'normaal' | 'lekker'), logs[] }`. met `logs[]`: `{ exerciseId, exerciseName, order, weight, reps[] }`. Oude data met `heavy: true` wordt bij het laden omgezet naar `feeling: 'minder'`.
 - `draft`: de training die bezig is, of `null`. `selectedPlan`, `lastBackup`.
 - Nieuwe velden altijd een standaardwaarde geven in `normalize()` in `store.js`, zodat oude backups blijven werken. Jeffrey heeft echte data op zijn telefoon.
 
@@ -48,7 +48,7 @@ Jeffreys eigen fitness-app. Doel: gymschema's bijhouden (oefeningen, sets, reps,
   - 2 trainingen alle sets op het maximum: voorstel 1 stap zwaarder. Daarna begint het repdoel weer op het minimum.
   - 2 trainingen onder het minimum: voorstel 1 stap terug.
 - Doel niet gehaald: het doel blijft staan. Het repdoel is zelf te verzetten via de ladder.
-- Zware dag: telt niet mee voor voorstellen, staat wel in de geschiedenis.
+- Hoe ging het: "Mindere dag" telt niet mee voor voorstellen. "Normaal" (standaard) en "Ging erg lekker" tellen gewoon mee; "ging lekker" is alleen een label in de geschiedenis.
 - Alleen trainingen op het huidige gewicht tellen mee. Techniek wordt niet bijgehouden.
 - Grafiek op het Overzicht: gemiddelde groei van het werkgewicht in procent over alle oefeningen.
 
@@ -62,13 +62,14 @@ cd web && python3 -m http.server 8765
 
 ## Deploy
 - `.github/workflows/pages.yml`: bij elke push naar `main` (wijzigingen in `web/`) draaien de tests, wordt `__BUILD__` in `app.js`, `sw.js` en `version.json` vervangen door datum, tijd en commit, en gaat `web/` (zonder `tests/` en `package.json`) naar GitHub Pages.
-- Het versienummer staat onderaan het Overzicht en in Instellingen. Lokaal staat er "lokale versie".
+- Het versienummer staat onderaan Instellingen. Lokaal staat er "lokale versie".
 - GitHub Pages moet in de repo op Settings > Pages > Source: **GitHub Actions** staan.
 
 ## Ontwerp
 - Ontwerpcanvas met alle schermen, besluiten en klikbaar prototype: https://claude.ai/artifact/Hzf9VLGdodTU8J3UGu6rXx
 - Stijl: antraciet (#1D1D1D) met een crème kop (#EBE7E0), Avenir Next, rustig en minimaal. Geen licht/donker-wissel, geen accentkleur.
 - Elk scherm: crème kop (navigatie boven, titel onder), donkere inhoud eronder. Tapdoelen minimaal 44 px.
+- iOS-statusbalk: iOS 26+ negeert `theme-color` en neemt de achtergrond van de pagina over. Daarom is `html` crème en `body` antraciet.
 - App-icon: JEFFIT in Avenir Next Condensed Bold, crème op antraciet.
 
 ## Native iOS-app (referentie, niet meer in ontwikkeling)

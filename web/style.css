@@ -12,14 +12,17 @@
   --outline: #3a3a3a;
   --danger: #f0a597;
   --font: 'Avenir Next', Avenir, 'Nunito Sans', system-ui, sans-serif;
-  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
 
+/* iOS 26+ ignores theme-color and colours the status bar with the page
+   background, so the top of the page is cream like the header. The body
+   paints the dark content below it. */
+html { background: var(--cream); }
+
 html, body {
   margin: 0;
-  background: var(--ink);
   color: var(--cream);
   font-family: var(--font);
   font-size: 16px;
@@ -27,7 +30,7 @@ html, body {
   -webkit-tap-highlight-color: transparent;
 }
 
-body { min-height: 100dvh; }
+body { min-height: 100dvh; background: var(--ink); }
 
 button, input, textarea {
   font: inherit;
@@ -621,3 +624,70 @@ button {
 }
 
 .round:disabled { opacity: 0.3; cursor: default; }
+
+/* ---- Training rows ---- */
+
+.todo-row { padding: 0; gap: 4px; }
+
+.check-btn {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 4px;
+}
+
+.todo-title, .card-title {
+  flex: 1;
+  min-width: 0;
+  min-height: 60px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  padding-right: 8px;
+}
+
+.todo-title .grow, .card-title .grow {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.chevron svg { transition: transform 0.15s; }
+.todo-title .chevron svg { transform: rotate(90deg); }
+.chevron.up svg { transform: rotate(-90deg); }
+
+.card { padding-top: 4px; }
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -12px;
+}
+
+.card-head .card-title { min-height: 56px; padding-right: 0; }
+
+.feeling {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+}
+
+.feeling .picker button[aria-checked='true'] {
+  background: var(--field-selected);
+  color: var(--cream);
+}
+
+.feeling .picker button {
+  font-size: 13px;
+  padding: 2px 4px;
+  white-space: normal;
+  line-height: 1.15;
+  min-height: 44px;
+}
