@@ -228,10 +228,10 @@ function overview() {
 const FEELINGS = [
   { value: 'minder', label: 'Mindere dag', hint: 'Deze training telt niet mee voor je voorstellen.' },
   { value: 'normaal', label: 'Normaal', hint: '' },
-  { value: 'lekker', label: 'Ging erg lekker', hint: '' },
+  { value: 'lekker', label: 'Erg lekker', hint: '' },
 ];
 
-const FEELING_TAG = { minder: 'mindere dag', lekker: 'ging lekker' };
+const FEELING_TAG = { minder: 'mindere dag', lekker: 'erg lekker' };
 
 function feelingTag(feeling) {
   return FEELING_TAG[feeling] ? `<span class="tag">${FEELING_TAG[feeling]}</span>` : '';

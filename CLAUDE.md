@@ -21,7 +21,7 @@ Jeffreys eigen fitness-app. Doel: gymschema's bijhouden (oefeningen, sets, reps,
 - `index.html`: de schil. Laadt `style.css` en `app.js`.
 - `app.js`: alle schermen, routing via de hash, acties via `data-action` en event delegation.
   - `#/` Overzicht: groeigrafiek, weekoverzicht, schematabs, oefeningenlijst, Start of "Ga verder".
-  - `#/training` Training: alle oefeningen ingeklapt. Afvinken via het rondje, openklappen om gewicht of reps aan te passen; "Opslaan" verschijnt pas na een wijziging. Onderin "Hoe ging het?" (Mindere dag, Normaal, Ging erg lekker) en Training afronden. Het concept staat in `state.draft` en overleeft herladen.
+  - `#/training` Training: alle oefeningen ingeklapt. Afvinken via het rondje, openklappen om gewicht of reps aan te passen; "Opslaan" verschijnt pas na een wijziging. Onderin "Hoe ging het?" (Mindere dag, Normaal, Erg lekker) en Training afronden. Het concept staat in `state.draft` en overleeft herladen.
   - `#/oefening/<id>` Progressie van één oefening: grafiek, repdoel-ladder, voorstel, geschiedenis.
   - `#/instellingen` Schema's, oefeningen, volgorde, backup. `#/instellingen/oefening/<id>` Oefening instellen.
   - `#/geschiedenis` Alle trainingen per maand. `#/training/<sessionId>` Training bekijken, aanpassen, dag-gevoel wijzigen, verwijderen.
@@ -49,7 +49,7 @@ Jeffreys eigen fitness-app. Doel: gymschema's bijhouden (oefeningen, sets, reps,
   - 2 trainingen alle sets op het maximum: voorstel 1 stap zwaarder. Daarna begint het repdoel weer op het minimum.
   - 2 trainingen onder het minimum: voorstel 1 stap terug.
 - Doel niet gehaald: het doel blijft staan. Het repdoel is zelf te verzetten via de ladder.
-- Hoe ging het: "Mindere dag" telt niet mee voor voorstellen. "Normaal" (standaard) en "Ging erg lekker" tellen gewoon mee; "ging lekker" is alleen een label in de geschiedenis.
+- Hoe ging het: "Mindere dag" telt niet mee voor voorstellen. "Normaal" (standaard) en "Erg lekker" tellen gewoon mee; "erg lekker" is alleen een label in de geschiedenis.
 - Alleen trainingen op het huidige gewicht tellen mee. Techniek wordt niet bijgehouden.
 - Grafiek op het Overzicht: gemiddelde groei van het werkgewicht in procent over alle oefeningen.
 
