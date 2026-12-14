@@ -538,10 +538,14 @@ function exerciseSettings(id) {
         .join('')}</div>
       <label class="label section-gap" for="ex-notes" style="display:block">Notities</label>
       <textarea id="ex-notes" class="box-input" rows="2" data-field="ex-notes" data-id="${ex.id}" placeholder="Stoelhoogte, grip, ...">${esc(ex.notes)}</textarea>
-      <div class="counter section-gap"><span class="grow">Volgorde in schema</span>
+      <div class="label section-gap">Volgorde in ${esc(plan.name)}</div>
+      <div class="counter"><span class="grow" role="status">Plek ${pos + 1} van ${list.length}</span>
         ${round('↑', 'Eén plek omhoog', 'move-exercise', `data-id="${ex.id}" data-delta="-1" ${pos <= 0 ? 'disabled' : ''}`)}
         ${round('↓', 'Eén plek omlaag', 'move-exercise', `data-id="${ex.id}" data-delta="1" ${pos >= list.length - 1 ? 'disabled' : ''}`)}
       </div>
+      <ol class="order-list" aria-label="Volgorde van de oefeningen">${list
+        .map((e) => `<li${e === ex ? ' class="current" aria-current="true"' : ''}>${esc(e.name || 'Oefening')}</li>`)
+        .join('')}</ol>
       <button class="text-btn danger-text section-gap" data-action="delete-exercise" data-id="${ex.id}">Oefening verwijderen</button>
     </main>
   </div>`;

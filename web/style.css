@@ -691,3 +691,22 @@ button {
   line-height: 1.15;
   min-height: 44px;
 }
+
+/* ---- Order in schema ---- */
+
+.order-list {
+  margin: 10px 0 0;
+  padding: 0 0 0 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.order-list li { padding: 4px 8px; border-radius: 10px; }
+
+.order-list li.current {
+  background: var(--field);
+  color: var(--cream);
+}
