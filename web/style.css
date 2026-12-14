@@ -735,3 +735,20 @@ html, body { overscroll-behavior-y: none; }
 .pull-release { transition: transform 0.25s ease, height 0.25s ease; }
 
 .pull span { margin-bottom: 10px; white-space: nowrap; }
+
+/* ---- Training entry: same row closed and open ---- */
+
+.entry { border-radius: 22px; }
+.entry.open { background: var(--card); }
+.entry.open .todo-row { border-bottom-color: transparent; }
+
+.todo-title .value { margin-right: 2px; }
+
+.card.card-body {
+  background: transparent;
+  margin: 0;
+  border-radius: 0;
+  padding: 0 16px 16px;
+}
+
+.card-body .stepper { border-top: 1px solid var(--card-control); }

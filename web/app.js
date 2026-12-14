@@ -6,7 +6,7 @@ const BUILD = '__BUILD__';
 const IS_LOCAL = BUILD === '__' + 'BUILD__';
 
 let state = S.load();
-const ui = { editingLog: null, askDelete: false, askStop: false, persisted: null, message: null };
+const ui = { editingLog: null, askDelete: false, persisted: null, message: null };
 
 function commit() {
   S.save(state);
@@ -264,7 +264,6 @@ function startTraining(plan) {
       dirty: false,
     })),
   };
-  ui.askStop = false;
   S.save(state);
   go('#/training');
 }
@@ -287,11 +286,6 @@ function training() {
     })
     .join('');
 
-  const stop = ui.askStop
-    ? `<div class="confirm" role="alert"><span>Training stoppen zonder op te slaan? Je gelogde oefeningen gaan verloren.</span>
-        <div class="actions"><button class="outline" data-action="cancel-stop">Doorgaan</button><button class="danger-fill" data-action="stop">Stoppen</button></div></div>`
-    : `<button class="text-btn danger-text" data-action="ask-stop">Training stoppen zonder opslaan</button>`;
-
   return `<div class="page">
     ${header({
       top: `${backButton('Terug naar overzicht. De training blijft bewaard', 'leave-training')}
@@ -301,13 +295,11 @@ function training() {
              <div class="bars" aria-hidden="true">${draft.entries.map((e) => `<span class="${e.done ? 'done' : ''}"></span>`).join('')}</div>`,
     })}
     <main class="content tight">
-      <p class="small muted" style="margin:4px 8px 4px">Vink af wat je gedaan hebt. Tik op een oefening om gewicht of reps aan te passen.</p>
       ${rows}
     </main>
     <div class="bottom">
       ${feelingPicker(draft.feeling ?? 'normaal', 'set-feeling', 'feeling-training')}
       <button class="primary" data-action="finish">Training afronden</button>
-      ${stop}
     </div>
   </div>`;
 }
@@ -316,6 +308,25 @@ function checkButton(entry, ex, i) {
   return `<button class="check-btn" data-action="toggle-done" data-index="${i}" role="checkbox" aria-checked="${entry.done}" aria-label="${esc(`${ex.name} afvinken`)}">
     <span class="circle ${entry.done ? 'done' : ''}" aria-hidden="true">${entry.done ? '✓' : ''}</span>
   </button>`;
+}
+
+/** The same row in both states, so nothing moves when it opens or closes. */
+function entryRow(entry, ex, i) {
+  const goal = P.target(ex, state.sessions);
+  const sub = entry.done ? entry.reps.join(', ') : `${entry.reps.length} × ${goal} reps`;
+  const weight = entry.weight == null ? '–' : `${P.kg(entry.weight)} kg`;
+  const label = `${ex.name}. ${sub}, ${P.weightText(entry.weight)}. ${entry.expanded ? 'Inklappen' : 'Openen om aan te passen'}`;
+  return `<div class="todo-row">
+    ${checkButton(entry, ex, i)}
+    <button class="todo-title" data-action="toggle-expand" data-index="${i}" aria-expanded="${!!entry.expanded}" aria-label="${esc(label)}">
+      <span class="grow">
+        <span style="font-size:16px;${entry.done ? 'color:var(--muted)' : ''}">${esc(ex.name)}</span>
+        <span class="small muted">${esc(sub)}</span>
+      </span>
+      <span class="value">${esc(weight)}</span>
+      <span class="chevron${entry.expanded ? ' up' : ''}" aria-hidden="true">${icons.chevron}</span>
+    </button>
+  </div>`;
 }
 
 function openCard(entry, ex, i) {
@@ -331,46 +342,28 @@ function openCard(entry, ex, i) {
         ${round('+', `Set ${set + 1}: 1 rep meer`, 'rep', `data-index="${i}" data-set="${set}" data-delta="1"`)}</div>`
     )
     .join('');
-  return `<section class="card" aria-label="${esc(ex.name)}">
-    <div class="card-head">
-      ${checkButton(entry, ex, i)}
-      <button class="card-title" data-action="toggle-expand" data-index="${i}" aria-expanded="true">
-        <span class="grow"><span style="font-size:18px">${esc(ex.name)}</span><span class="small muted">doel ${entry.reps.length} × ${P.target(ex, state.sessions)}</span></span>
-        <span class="chevron up" aria-hidden="true">${icons.chevron}</span>
-      </button>
+  return `<section class="entry open" aria-label="${esc(ex.name)}">
+    ${entryRow(entry, ex, i)}
+    <div class="card card-body">
+      ${ex.notes ? `<p class="small muted" style="margin:0 0 4px">${esc(ex.notes)}</p>` : ''}
+      ${suggestionRow}
+      <div class="stepper">
+        ${round('−', 'Gewicht 1 stap lager', 'weight', `data-index="${i}" data-delta="-1"`)}
+        <span class="big"><strong>${esc(P.weightText(entry.weight))}</strong><span class="small muted">per stap ${esc(P.weightText(ex.increment))}</span></span>
+        ${round('+', 'Gewicht 1 stap hoger', 'weight', `data-index="${i}" data-delta="1"`)}
+      </div>
+      ${sets}
+      <div class="set-actions divider">
+        <button data-action="add-set" data-index="${i}">+ Set</button>
+        ${entry.reps.length > 1 ? `<button data-action="remove-set" data-index="${i}">− Set</button>` : ''}
+      </div>
+      ${entry.dirty ? `<button class="primary compact" data-action="save-entry" data-index="${i}" style="margin-top:6px">Opslaan</button>` : ''}
     </div>
-    ${ex.notes ? `<p class="small muted" style="margin:2px 0 0">${esc(ex.notes)}</p>` : ''}
-    ${suggestionRow}
-    <div class="divider" style="margin-top:10px"></div>
-    <div class="stepper">
-      ${round('−', 'Gewicht 1 stap lager', 'weight', `data-index="${i}" data-delta="-1"`)}
-      <span class="big"><strong>${esc(P.weightText(entry.weight))}</strong><span class="small muted">per stap ${esc(P.weightText(ex.increment))}</span></span>
-      ${round('+', 'Gewicht 1 stap hoger', 'weight', `data-index="${i}" data-delta="1"`)}
-    </div>
-    ${sets}
-    <div class="set-actions divider">
-      <button data-action="add-set" data-index="${i}">+ Set</button>
-      ${entry.reps.length > 1 ? `<button data-action="remove-set" data-index="${i}">− Set</button>` : ''}
-    </div>
-    ${entry.dirty ? `<button class="primary compact" data-action="save-entry" data-index="${i}" style="margin-top:6px">Opslaan</button>` : ''}
   </section>`;
 }
 
 function todoRow(entry, ex, i) {
-  const goal = P.target(ex, state.sessions);
-  const sub = entry.done
-    ? `${P.weightText(entry.weight)} · ${entry.reps.join(', ')}`
-    : `${entry.reps.length} × ${goal} reps · ${P.weightText(entry.weight)}`;
-  return `<div class="todo-row">
-    ${checkButton(entry, ex, i)}
-    <button class="todo-title" data-action="toggle-expand" data-index="${i}" aria-expanded="false" aria-label="${esc(`${ex.name}. ${sub}. Openen om aan te passen`)}">
-      <span class="grow">
-        <span style="font-size:16px;${entry.done ? 'color:var(--muted)' : ''}">${esc(ex.name)}</span>
-        <span class="small muted">${esc(sub)}</span>
-      </span>
-      <span class="chevron" aria-hidden="true">${icons.chevron}</span>
-    </button>
-  </div>`;
+  return `<div class="entry">${entryRow(entry, ex, i)}</div>`;
 }
 
 function finishTraining() {
@@ -669,8 +662,7 @@ function render() {
     window.scrollTo(0, 0);
     ui.editingLog = null;
     ui.askDelete = false;
-    ui.askStop = false;
-    ui.message = null;
+      ui.message = null;
   }
   lastHash = location.hash;
 }
@@ -770,19 +762,6 @@ const actions = {
     commit();
   },
   finish: () => finishTraining(),
-  'ask-stop': () => {
-    ui.askStop = true;
-    render();
-  },
-  'cancel-stop': () => {
-    ui.askStop = false;
-    render();
-  },
-  stop: () => {
-    state.draft = null;
-    S.save(state);
-    go('#/');
-  },
   'set-goal': (d) => {
     findExercise(d.id).ex.targetReps = Number(d.reps);
     commit();
