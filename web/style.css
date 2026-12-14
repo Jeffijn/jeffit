@@ -800,3 +800,9 @@ html, body { overscroll-behavior-y: none; }
 }
 
 .header.compact .caption { font-size: 12px; }
+
+/* Feedback 14-12: centred day label, square open entry */
+.feeling .label,
+.feeling > .small { text-align: center; }
+
+.entry { border-radius: 0; }

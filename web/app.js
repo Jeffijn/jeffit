@@ -359,7 +359,7 @@ function openCard(entry, ex, i) {
       ${suggestionRow}
       <div class="stepper">
         ${round('−', 'Gewicht 1 stap lager', 'weight', `data-index="${i}" data-delta="-1"`)}
-        <span class="big"><strong>${esc(P.weightText(entry.weight))}</strong><span class="small muted">per stap ${esc(P.weightText(ex.increment))}</span></span>
+        <span class="big"><strong>${esc(P.weightText(entry.weight))}</strong></span>
         ${round('+', 'Gewicht 1 stap hoger', 'weight', `data-index="${i}" data-delta="1"`)}
       </div>
       ${sets}
