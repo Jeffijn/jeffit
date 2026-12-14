@@ -69,8 +69,8 @@ cd web && python3 -m http.server 8765
 ## Ontwerp
 - Ontwerpcanvas met alle schermen, besluiten en klikbaar prototype: https://claude.ai/artifact/Hzf9VLGdodTU8J3UGu6rXx
 - Stijl: antraciet (#1D1D1D) met een crème kop (#EBE7E0), Avenir Next, rustig en minimaal. Geen licht/donker-wissel, geen accentkleur.
-- Elk scherm: crème kop (navigatie boven, titel onder), donkere inhoud eronder. Tapdoelen minimaal 44 px.
-- iOS-statusbalk: iOS 26+ negeert `theme-color` en neemt de achtergrond van de pagina over. Daarom is `html` crème en `body` antraciet.
+- Drie koppen (`header({ size })` en `compactHeader()` in `app.js`): groot op het Overzicht, middel op schermen met data in de kop (Oefening-progressie, Training), compact op Instellingen, Oefening instellen, Geschiedenis en Training bekijken (terugknop en titel op één regel). Ronde hoeken alleen bij groot en middel. Tapdoelen minimaal 44 px.
+- iOS-statusbalk: iOS 26+ negeert `theme-color` en neemt de kleur van het eerste beeld over. Daarom zijn `html` en `body` crème (ook inline in `index.html`) en is alleen `.page` antraciet.
 - App-icon: JEFFIT in Avenir Next Condensed Bold, crème op antraciet.
 
 ## Native iOS-app (referentie, niet meer in ontwikkeling)

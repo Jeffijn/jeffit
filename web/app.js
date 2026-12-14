@@ -80,8 +80,17 @@ function back(fallback = '#/') {
 
 // ---------- Building blocks ----------
 
-function header({ top, body }) {
-  return `<header class="header"><div class="header-top">${top}</div><div class="header-body">${body}</div></header>`;
+/** Large (overview) or medium (screens with data in the header). */
+function header({ top, body, size = 'medium' }) {
+  return `<header class="header ${size}"><div class="header-top">${top}</div><div class="header-body">${body}</div></header>`;
+}
+
+/** Compact bar for settings and looking back: back button and title on one line. */
+function compactHeader({ title, caption = '', titleId = '' }) {
+  return `<header class="header compact">
+    ${backButton()}
+    <div class="compact-title">${caption ? `<span class="caption">${esc(caption)}</span>` : ''}<h1${titleId ? ` id="${titleId}"` : ''}>${esc(title)}</h1></div>
+  </header>`;
 }
 
 function backButton(label = 'Terug', action = 'back') {
@@ -186,7 +195,7 @@ function overview() {
   const draftPlan = draft && state.plans.find((p) => p.id === draft.planId);
 
   const headerBody = last
-    ? `<div class="big-number" aria-label="Gemiddeld ${Math.round(last.percent)} procent zwaarder">${last.percent >= 0 ? '+' : ''}${Math.round(last.percent)}%</div>${lineChart(growth.map((g) => g.percent), 64)}`
+    ? `<div class="big-number large" aria-label="Gemiddeld ${Math.round(last.percent)} procent zwaarder">${last.percent >= 0 ? '+' : ''}${Math.round(last.percent)}%</div>${lineChart(growth.map((g) => g.percent), 100)}`
     : `<h1 style="font-size:24px">Nog geen trainingen</h1><p class="sub" style="margin:0">Na je eerste training zie je hier hoe je gewichten groeien.</p>`;
 
   const exercises = plan ? sortedExercises(plan) : [];
@@ -212,6 +221,7 @@ function overview() {
       top: `<span class="caption">Gemiddelde groei${growth.length ? ` sinds ${month(growth[0].date)}` : ''}</span>
             <button class="icon-btn end" data-action="go" data-to="#/instellingen" aria-label="Instellingen">${icons.gear}</button>`,
       body: headerBody,
+      size: 'large',
     })}
     <main class="content">
       ${resume}
@@ -467,7 +477,7 @@ function settings() {
   const lastBackup = state.lastBackup ? `Laatste backup: ${stampFmt.format(new Date(state.lastBackup))}.` : 'Nog geen backup gemaakt.';
 
   return `<div class="page">
-    ${header({ top: backButton(), body: '<h1>Instellingen</h1>' })}
+    ${compactHeader({ title: 'Instellingen' })}
     <main class="content">
       <div style="display:flex;gap:8px;align-items:center">
         ${plan ? planPicker('pick-plan') : ''}
@@ -514,7 +524,7 @@ function exerciseSettings(id) {
       ${round('+', `${label} hoger`, 'counter', `data-id="${ex.id}" data-field="${field}" data-delta="1" ${value >= max ? 'disabled' : ''}`)}</div>`;
 
   return `<div class="page">
-    ${header({ top: backButton(), body: `<span class="caption">${esc(plan.name)}</span><h1 class="small" id="ex-title">${esc(ex.name || 'Oefening')}</h1>` })}
+    ${compactHeader({ title: ex.name || 'Oefening', caption: plan.name, titleId: 'ex-title' })}
     <main class="content">
       <label class="label" for="ex-name">Naam</label>
       <input id="ex-name" class="box-input" data-field="ex-name" data-id="${ex.id}" value="${esc(ex.name)}" placeholder="Naam van de oefening" autocomplete="off">
@@ -573,11 +583,8 @@ function historyScreen() {
     .join('');
   const oldest = sessions.at(-1);
   return `<div class="page">
-    ${header({
-      top: backButton(),
-      body: `<h1>Geschiedenis</h1>${oldest ? `<span class="sub">${sessions.length} ${sessions.length === 1 ? 'training' : 'trainingen'} sinds ${month(oldest.date)}</span>` : ''}`,
-    })}
-    <main class="content">${body || '<p class="muted small">Nog geen trainingen. Start er een vanaf het overzicht.</p>'}</main>
+    ${compactHeader({ title: 'Geschiedenis' })}
+    <main class="content">${oldest ? `<p class="label" style="margin:0">${sessions.length} ${sessions.length === 1 ? 'training' : 'trainingen'} sinds ${month(oldest.date)}</p>` : ''}${body || '<p class="muted small">Nog geen trainingen. Start er een vanaf het overzicht.</p>'}</main>
   </div>`;
 }
 
@@ -620,7 +627,7 @@ function sessionScreen(id) {
     : `<button class="text-btn danger-text" data-action="ask-delete">Training verwijderen</button>`;
 
   return `<div class="page">
-    ${header({ top: backButton(), body: `<span class="caption">${esc(s.planName)}</span><h1>${esc(longDate(s.date))}</h1>` })}
+    ${compactHeader({ title: longDate(s.date), caption: s.planName })}
     <main class="content tight">${rows}</main>
     <div class="bottom">
       ${feelingPicker(s.feeling ?? 'normaal', 'set-session-feeling', 'feeling-session')}
@@ -630,7 +637,7 @@ function sessionScreen(id) {
 }
 
 function notFound() {
-  return `<div class="page">${header({ top: backButton(), body: '<h1>Niet gevonden</h1>' })}
+  return `<div class="page">${compactHeader({ title: 'Niet gevonden' })}
     <main class="content"><p class="muted">Dit onderdeel bestaat niet meer.</p><button class="outline" data-action="go" data-to="#/">Naar het overzicht</button></main></div>`;
 }
 
