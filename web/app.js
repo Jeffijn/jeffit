@@ -142,6 +142,14 @@ function versionLine() {
 
 // ---------- Overview ----------
 
+/** "Schema A" -> "A". Falls back to the first letter of the name. */
+function planLetter(name) {
+  const words = String(name ?? '').trim().split(/\s+/);
+  const last = words.at(-1) ?? '';
+  if (words.length > 1 && last.length <= 2) return last.toUpperCase();
+  return (words[0]?.[0] ?? '?').toUpperCase();
+}
+
 function weekStrip() {
   const today = new Date();
   const monday = new Date(today);
@@ -156,14 +164,16 @@ function weekStrip() {
   const trainedCount = days.filter((d) => sessions.some((s) => sameDay(s.date, d))).length;
   const items = days
     .map((d) => {
-      const s = sessions.find((x) => sameDay(x.date, d));
+      const onDay = sessions.filter((x) => sameDay(x.date, d)).reverse();
+      const s = onDay[0];
+      const letters = [...new Set(onDay.map((x) => planLetter(x.planName)))].join('·');
       const isToday = sameDay(d, today);
       const cls = `tile${s ? ' trained' : ''}${isToday ? ' today' : ''}`;
       const label = `${longDate(d)}${isToday ? ', vandaag' : ''}`;
       const tile = s
-        ? `<button class="${cls}" data-action="open-session" data-id="${s.id}" aria-label="${esc(label)}, getraind. Bekijk training">${d.getDate()}</button>`
+        ? `<button class="${cls}" data-action="open-session" data-id="${s.id}" aria-label="${esc(label)}, ${esc(onDay.map((x) => x.planName).join(' en '))} getraind. Bekijk training">${d.getDate()}</button>`
         : `<span class="${cls}" aria-label="${esc(label)}">${d.getDate()}</span>`;
-      return `<li><span class="day-label" aria-hidden="true">${WEEKDAYS[d.getDay()]}</span>${tile}<span class="check" aria-hidden="true">${s ? '✓' : ''}</span></li>`;
+      return `<li><span class="day-label" aria-hidden="true">${WEEKDAYS[d.getDay()]}</span>${tile}<span class="check" aria-hidden="true">${s ? `✓<span class="plan-letter">${esc(letters)}</span>` : ''}</span></li>`;
     })
     .join('');
   return `<div class="row-between" style="margin-top:-12px">
