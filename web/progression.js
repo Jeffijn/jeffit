@@ -114,7 +114,10 @@ export function suggestion(exercise, sessions) {
   if (goal < r.hi) {
     const recent = atWeight.slice(0, REP_SESSIONS_NEEDED);
     if (recent.length === REP_SESSIONS_NEEDED && recent.every((log) => allSetsAtLeast(log, exercise, goal))) {
-      return { type: 'moreReps', reps: goal + 1 };
+      // Start from what you actually did, not from the goal: 12, 12, 12 with
+      // goal 9 means the next goal is the top of the range, not 10.
+      const lowest = Math.min(...recent.map((log) => Math.min(...log.reps.slice(0, Math.max(exercise.targetSets, 1)))));
+      return { type: 'moreReps', reps: Math.min(r.hi, Math.max(goal + 1, lowest + 1)) };
     }
   }
   return null;
@@ -147,7 +150,10 @@ export function actionTitle(s) {
 export function reason(s, exercise, sessions) {
   const sets = Math.max(exercise.targetSets, 1);
   const r = range(exercise);
-  if (s.type === 'moreReps') return `Vorige keer ${sets} × ${target(exercise, sessions)} gehaald`;
+  if (s.type === 'moreReps') {
+    const last = logsAtWeight(exercise, sessions)[0];
+    return last ? `Vorige keer ${last.reps.join(', ')} gehaald` : `Vorige keer ${sets} × ${target(exercise, sessions)} gehaald`;
+  }
   if (s.type === 'moreWeight') return `${WEIGHT_SESSIONS_NEEDED}× ${sets} × ${r.hi} gehaald`;
   return `${WEIGHT_SESSIONS_NEEDED}× onder de ${r.lo} reps`;
 }

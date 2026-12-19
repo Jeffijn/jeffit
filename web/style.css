@@ -815,3 +815,5 @@ html, body { overscroll-behavior-y: none; }
 .feeling > .small { text-align: center; }
 
 .entry { border-radius: 0; }
+
+.todo-title .raise { color: var(--cream); margin-left: 2px; }

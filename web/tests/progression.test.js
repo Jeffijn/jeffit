@@ -146,3 +146,18 @@ test('gewicht wordt met een komma getoond', () => {
   assert.equal(weightText(33.5), '33,5 kg');
   assert.equal(weightText(null), 'zonder gewicht');
 });
+
+test('meer gehaald dan het doel: voorstel gaat uit van wat je echt deed', () => {
+  assert.deepEqual(suggestion(exercise({ targetReps: 9 }), [session([10, 11, 10])]), { type: 'moreReps', reps: 11 });
+  assert.deepEqual(suggestion(exercise({ targetReps: 9 }), [session([12, 12, 12])]), { type: 'moreReps', reps: 12 });
+});
+
+test('na 1 training op 3 x 12 met een lager doel: eerst doel 12, daarna pas meer gewicht', () => {
+  const ex = exercise({ targetReps: 10 });
+  const first = [session([12, 12, 12])];
+  assert.deepEqual(suggestion(ex, first), { type: 'moreReps', reps: 12 });
+  apply(suggestion(ex, first), ex);
+  assert.equal(suggestion(ex, first), null);
+  const second = [...first, session([12, 12, 12])];
+  assert.deepEqual(suggestion(ex, second), { type: 'moreWeight', weight: 38.5 });
+});

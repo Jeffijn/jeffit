@@ -61,6 +61,16 @@ const findExercise = (id) => {
 };
 const sessionsNewestFirst = () => [...state.sessions].sort((a, b) => new Date(b.date) - new Date(a.date));
 
+/** The schema after the one of your last training: A, then B, then A again. */
+function nextPlanIndex() {
+  const plans = sortedPlans();
+  const last = sessionsNewestFirst()[0];
+  if (!plans.length || !last) return 0;
+  let i = plans.findIndex((p) => p.id === last.planId);
+  if (i < 0) i = plans.findIndex((p) => p.name === last.planName);
+  return i < 0 ? 0 : (i + 1) % plans.length;
+}
+
 function selectedPlan() {
   const plans = sortedPlans();
   if (!plans.length) return null;
@@ -275,14 +285,22 @@ function startTraining(plan) {
     planId: plan.id,
     startedAt: new Date().toISOString(),
     feeling: 'normaal',
-    entries: sortedExercises(plan).map((ex) => ({
-      exerciseId: ex.id,
-      weight: ex.weight,
-      reps: Array(Math.max(ex.targetSets, 1)).fill(P.target(ex, state.sessions)),
-      done: false,
-      expanded: false,
-      dirty: false,
-    })),
+    entries: sortedExercises(plan).map((ex) => {
+      // The next step is filled in already; what you save is what counts.
+      const s = P.suggestion(ex, state.sessions);
+      const lo = P.range(ex).lo;
+      const reps = !s ? P.target(ex, state.sessions) : s.type === 'moreReps' ? s.reps : lo;
+      const weight = s && s.type !== 'moreReps' ? s.weight : ex.weight;
+      return {
+        exerciseId: ex.id,
+        weight,
+        reps: Array(Math.max(ex.targetSets, 1)).fill(reps),
+        suggestion: s,
+        done: false,
+        expanded: false,
+        dirty: false,
+      };
+    }),
   };
   S.save(state);
   go('#/training');
@@ -297,7 +315,6 @@ function training() {
     return overview();
   }
   draft.entries = draft.entries.filter((e) => findExercise(e.exerciseId));
-  const doneCount = draft.entries.filter((e) => e.done).length;
 
   const rows = draft.entries
     .map((entry, i) => {
@@ -308,11 +325,9 @@ function training() {
 
   return `<div class="page">
     ${header({
-      top: `${backButton('Terug naar overzicht. De training blijft bewaard', 'leave-training')}
-            <span class="sub">${doneCount} van ${draft.entries.length} gedaan</span>`,
+      top: backButton('Terug naar overzicht. De training blijft bewaard', 'leave-training'),
       body: `${plan.note ? `<span class="caption">${esc(plan.note)}</span>` : ''}
-             <h1 style="font-size:28px">${esc(plan.name)}</h1>
-             <div class="bars" aria-hidden="true">${draft.entries.map((e) => `<span class="${e.done ? 'done' : ''}"></span>`).join('')}</div>`,
+             <h1 style="font-size:28px">${esc(plan.name)}</h1>`,
     })}
     <main class="content tight">
       ${rows}
@@ -332,18 +347,22 @@ function checkButton(entry, ex, i) {
 
 /** The same row in both states, so nothing moves when it opens or closes. */
 function entryRow(entry, ex, i) {
-  const goal = P.target(ex, state.sessions);
-  const sub = entry.done ? entry.reps.join(', ') : `${entry.reps.length} × ${goal} reps`;
+  const s = entry.suggestion;
+  const planned = !s ? P.target(ex, state.sessions) : s.type === 'moreReps' ? s.reps : P.range(ex).lo;
+  const repsUp = s?.type === 'moreReps' && !entry.done;
+  const weightMark = s && s.type !== 'moreReps' && entry.weight === s.weight ? (s.type === 'moreWeight' ? ' ↑' : ' ↓') : '';
+  const sub = entry.done ? entry.reps.join(', ') : `${entry.reps.length} × ${planned} reps`;
   const weight = entry.weight == null ? '–' : `${P.kg(entry.weight)} kg`;
-  const label = `${ex.name}. ${sub}, ${P.weightText(entry.weight)}. ${entry.expanded ? 'Inklappen' : 'Openen om aan te passen'}`;
+  const change = repsUp || weightMark === ' ↑' ? 'Hoger dan vorige keer. ' : weightMark === ' ↓' ? 'Lichter dan vorige keer. ' : '';
+  const label = `${ex.name}. ${sub}, ${P.weightText(entry.weight)}. ${change}${entry.expanded ? 'Inklappen' : 'Openen om aan te passen'}`;
   return `<div class="todo-row">
     ${checkButton(entry, ex, i)}
     <button class="todo-title" data-action="toggle-expand" data-index="${i}" aria-expanded="${!!entry.expanded}" aria-label="${esc(label)}">
       <span class="grow">
         <span style="font-size:16px;${entry.done ? 'color:var(--muted)' : ''}">${esc(ex.name)}</span>
-        <span class="small muted">${esc(sub)}</span>
+        <span class="small muted">${esc(sub)}${repsUp ? ' <span class="raise" aria-hidden="true">↑</span>' : ''}</span>
       </span>
-      <span class="value">${esc(weight)}</span>
+      <span class="value">${esc(weight)}${weightMark ? `<span class="raise" aria-hidden="true">${weightMark}</span>` : ''}</span>
       <span class="chevron${entry.expanded ? ' up' : ''}" aria-hidden="true">${icons.chevron}</span>
     </button>
   </div>`;
@@ -351,8 +370,9 @@ function entryRow(entry, ex, i) {
 
 function openCard(entry, ex, i) {
   const s = P.suggestion(ex, state.sessions);
-  const suggestionRow = s
-    ? `<div class="suggest"><span>${esc(P.reason(s, ex, state.sessions))}</span><button class="outline" data-action="accept-in-training" data-index="${i}">${esc(P.actionTitle(s))}</button></div>`
+  const next = entry.suggestion;
+  const suggestionRow = next
+    ? `<p class="small muted" style="margin:0 0 8px">${next.type === 'lessWeight' ? '↓ Lichter dan vorige keer' : '↑ Hoger dan vorige keer'} · ${esc(P.reason(next, ex, state.sessions))}</p>`
     : '';
   const sets = entry.reps
     .map(
@@ -400,10 +420,13 @@ function finishTraining() {
       logs: done.map(({ e, i }) => {
         const { ex } = findExercise(e.exerciseId);
         ex.weight = e.weight;
+        const next = e.suggestion;
+        if (next && (next.type === 'moreReps' || e.weight === next.weight)) P.apply(next, ex);
         return { exerciseId: ex.id, exerciseName: ex.name, order: i, weight: e.weight, reps: [...e.reps] };
       }),
     };
     state.sessions.push(session);
+    state.selectedPlan = nextPlanIndex();
   }
   state.draft = null;
   S.save(state);
@@ -1063,6 +1086,12 @@ document.addEventListener('touchend', () => {
     resetPull();
   }
 });
+
+// Opening the app shows the schema that is up next.
+state.selectedPlan = state.draft
+  ? Math.max(0, sortedPlans().findIndex((p) => p.id === state.draft.planId))
+  : nextPlanIndex();
+S.save(state);
 
 S.persist().then((ok) => {
   ui.persisted = ok;
