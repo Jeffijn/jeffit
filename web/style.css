@@ -294,10 +294,29 @@ button {
 
 /* ---- Week ---- */
 
+/* All weeks side by side, edge to edge. You swipe one week at a time. */
+.weeks {
+  display: flex;
+  margin: 0 -24px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  scrollbar-width: none;
+}
+
+.weeks::-webkit-scrollbar { display: none; }
+
 .week {
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
   list-style: none;
-  margin: 8px 0 18px;
-  padding: 0;
+  margin: 0;
+  padding: 8px 24px 18px;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 6px;

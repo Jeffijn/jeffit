@@ -289,3 +289,30 @@ export function growthSeries(exercises, sessions) {
     })
     .filter(Boolean);
 }
+
+// ---- Weeks ----
+
+/** Midnight on the Monday of the week `back` weeks before `date`. */
+export function mondayOf(date, back = 0) {
+  const d = new Date(date);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - back * 7);
+  return d;
+}
+
+/** Monday to Sunday of the week `back` weeks before `date`. */
+export function weekDays(date, back = 0) {
+  return [...Array(7)].map((_, i) => {
+    const d = mondayOf(date, back);
+    d.setDate(d.getDate() + i);
+    return d;
+  });
+}
+
+/** Weeks from your first training up to and including this one, and always at least last week. */
+export function weekCount(sessions, now = new Date()) {
+  const first = Math.min(...sessions.map((s) => new Date(s.date).getTime()).filter(Number.isFinite));
+  if (!Number.isFinite(first)) return 2;
+  // Rounding absorbs the hour that daylight saving adds or removes.
+  return Math.max(2, Math.round((mondayOf(now) - mondayOf(first)) / (7 * 24 * 3600 * 1000)) + 1);
+}

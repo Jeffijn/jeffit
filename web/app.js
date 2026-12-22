@@ -6,7 +6,7 @@ const BUILD = '__BUILD__';
 const IS_LOCAL = BUILD === '__' + 'BUILD__';
 
 let state = S.load();
-const ui = { editingLog: null, askDelete: false, persisted: null, message: null };
+const ui = { weeksBack: 0, editingLog: null, askDelete: false, persisted: null, message: null };
 
 function commit() {
   S.save(state);
@@ -178,37 +178,97 @@ function planLetter(name) {
   return (words[0]?.[0] ?? '?').toUpperCase();
 }
 
+/** "Deze week", "Vorige week", or "1 t/m 7 dec" for older weeks. */
+function weekName(days, back) {
+  if (back === 0) return 'Deze week';
+  if (back === 1) return 'Vorige week';
+  const short = (d) => shortFmt.format(d).replace('.', '');
+  const [first, last] = [days[0], days[6]];
+  return `${first.getMonth() === last.getMonth() ? first.getDate() : short(first)} t/m ${short(last)}`;
+}
+
+/** Every week since your first training, side by side. You swipe through them; this week is the last one. */
 function weekStrip() {
   const today = new Date();
-  const monday = new Date(today);
-  monday.setHours(0, 0, 0, 0);
-  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
-  const days = [...Array(7)].map((_, i) => {
-    const d = new Date(monday);
-    d.setDate(monday.getDate() + i);
-    return d;
+  const byDay = new Map();
+  for (const s of sessionsNewestFirst().reverse()) {
+    const key = new Date(s.date).toDateString();
+    byDay.set(key, [...(byDay.get(key) ?? []), s]);
+  }
+  const total = P.weekCount(state.sessions, today);
+  ui.weeksBack = Math.min(ui.weeksBack, total - 1);
+  const weeks = [...Array(total)].map((_, i) => {
+    const back = total - 1 - i;
+    const days = P.weekDays(today, back);
+    const trained = days.filter((d) => byDay.has(d.toDateString())).length;
+    const name = weekName(days, back);
+    const items = days.map((d) => weekDay(d, byDay.get(d.toDateString()) ?? [], today)).join('');
+    const title = `${name} · ${trained === 1 ? '1 training' : `${trained} trainingen`}`;
+    return { title, html: `<ul class="week" data-title="${esc(title)}" aria-label="${esc(title)}"${back === ui.weeksBack ? '' : ' inert'}>${items}</ul>` };
   });
-  const sessions = sessionsNewestFirst();
-  const trainedCount = days.filter((d) => sessions.some((s) => sameDay(s.date, d))).length;
-  const items = days
-    .map((d) => {
-      const onDay = sessions.filter((x) => sameDay(x.date, d)).reverse();
-      const s = onDay[0];
-      const letters = [...new Set(onDay.map((x) => planLetter(x.planName)))].join('·');
-      const isToday = sameDay(d, today);
-      const cls = `tile${s ? ' trained' : ''}${isToday ? ' today' : ''}`;
-      const label = `${longDate(d)}${isToday ? ', vandaag' : ''}`;
-      const tile = s
-        ? `<button class="${cls}" data-action="open-session" data-id="${s.id}" aria-label="${esc(label)}, ${esc(onDay.map((x) => x.planName).join(' en '))} getraind. Bekijk training">${d.getDate()}</button>`
-        : `<span class="${cls}" aria-label="${esc(label)}">${d.getDate()}</span>`;
-      return `<li><span class="day-label" aria-hidden="true">${WEEKDAYS[d.getDay()]}</span>${tile}<span class="check" aria-hidden="true">${s ? `✓<span class="plan-letter">${esc(letters)}</span>` : ''}</span></li>`;
-    })
-    .join('');
   return `<div class="row-between" style="margin-top:-12px">
-      <span class="label">Deze week · ${trainedCount === 1 ? '1 training' : `${trainedCount} trainingen`}</span>
+      <span class="label" id="week-title" aria-live="polite">${esc(weeks[total - 1 - ui.weeksBack].title)}</span>
       <button class="small" style="min-height:44px;display:inline-flex;align-items:center;gap:2px" data-action="go" data-to="#/geschiedenis">Geschiedenis<span class="chevron" style="color:inherit">${icons.chevron}</span></button>
     </div>
-    <ul class="week" aria-label="Trainingen deze week">${items}</ul>`;
+    <div class="weeks" id="weeks">${weeks.map((w) => w.html).join('')}</div>`;
+}
+
+function weekDay(d, onDay, today) {
+  const s = onDay[0];
+  const letters = [...new Set(onDay.map((x) => planLetter(x.planName)))].join('·');
+  const isToday = sameDay(d, today);
+  const cls = `tile${s ? ' trained' : ''}${isToday ? ' today' : ''}`;
+  const label = `${longDate(d)}${isToday ? ', vandaag' : ''}`;
+  const tile = s
+    ? `<button class="${cls}" data-action="open-session" data-id="${s.id}" aria-label="${esc(label)}, ${esc(onDay.map((x) => x.planName).join(' en '))} getraind. Bekijk training">${d.getDate()}</button>`
+    : `<span class="${cls}" aria-label="${esc(label)}">${d.getDate()}</span>`;
+  return `<li><span class="day-label" aria-hidden="true">${WEEKDAYS[d.getDay()]}</span>${tile}<span class="check" aria-hidden="true">${s ? `✓<span class="plan-letter">${esc(letters)}</span>` : ''}</span></li>`;
+}
+
+const DOUBLE_TAP = 300;
+let weekTap = null;
+
+/** Swiping is native scrolling. This keeps the title in step and adds double-tap to return to this week. */
+function setupWeeks() {
+  clearTimeout(weekTap);
+  weekTap = null;
+  const strip = document.getElementById('weeks');
+  if (!strip) return;
+  const weeks = [...strip.children];
+  strip.scrollLeft = (weeks.length - 1 - ui.weeksBack) * strip.clientWidth;
+
+  strip.addEventListener(
+    'scroll',
+    () => {
+      if (!strip.clientWidth) return;
+      const index = Math.min(weeks.length - 1, Math.max(0, Math.round(strip.scrollLeft / strip.clientWidth)));
+      const back = weeks.length - 1 - index;
+      if (back === ui.weeksBack) return;
+      ui.weeksBack = back;
+      weeks.forEach((w, i) => (w.inert = i !== index));
+      document.getElementById('week-title').textContent = weeks[index].dataset.title;
+    },
+    { passive: true }
+  );
+
+  // In an older week a tap on a training waits a moment, in case it is the first half of a double-tap.
+  strip.addEventListener('click', (event) => {
+    if (weekTap) {
+      event.stopPropagation();
+      clearTimeout(weekTap);
+      weekTap = null;
+      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      strip.scrollTo({ left: strip.scrollWidth, behavior: calm ? 'auto' : 'smooth' });
+      return;
+    }
+    if (ui.weeksBack === 0 || event.detail === 0) return;
+    event.stopPropagation();
+    const id = event.target.closest('[data-action="open-session"]')?.dataset.id;
+    weekTap = setTimeout(() => {
+      weekTap = null;
+      if (id) actions['open-session']({ id });
+    }, DOUBLE_TAP);
+  });
 }
 
 function exerciseRow(ex, action) {
@@ -730,7 +790,10 @@ function render() {
   const scroll = window.scrollY;
   const active = document.activeElement;
   const focusKey = active && app.contains(active) ? focusSignature(active) : null;
+  // Coming back from a training you opened keeps the week you were in; any other screen resets it.
+  if (!sameScreen && !['', '#/'].includes(location.hash) && !/^#\/training\/./.test(location.hash)) ui.weeksBack = 0;
   app.innerHTML = route();
+  setupWeeks();
   if (sameScreen) {
     window.scrollTo(0, scroll);
     if (focusKey) restoreFocus(focusKey);
@@ -1142,7 +1205,8 @@ function resetPull() {
 document.addEventListener(
   'touchstart',
   (e) => {
-    pullStart = window.scrollY <= 0 && e.touches.length === 1 && !isTyping() ? e.touches[0].clientY : null;
+    const { clientX: x, clientY: y } = e.touches[0];
+    pullStart = window.scrollY <= 0 && e.touches.length === 1 && !isTyping() ? { x, y, vertical: false } : null;
   },
   { passive: true }
 );
@@ -1151,7 +1215,17 @@ document.addEventListener(
   'touchmove',
   (e) => {
     if (pullStart === null) return;
-    const dy = e.touches[0].clientY - pullStart;
+    const dy = e.touches[0].clientY - pullStart.y;
+    // The first few pixels decide: a sideways swipe (the week) never pulls the page down.
+    if (!pullStart.vertical) {
+      const dx = Math.abs(e.touches[0].clientX - pullStart.x);
+      if (Math.max(dx, Math.abs(dy)) < 8) return;
+      if (dx > Math.abs(dy)) {
+        pullStart = null;
+        return;
+      }
+      pullStart.vertical = true;
+    }
     if (dy <= 0 || window.scrollY > 0) {
       if (pullDistance) setPull(0);
       return;

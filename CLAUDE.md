@@ -20,7 +20,7 @@ Jeffreys eigen fitness-app. Doel: gymschema's bijhouden (oefeningen, sets, reps,
 ## Web-app: structuur (`web/`)
 - `index.html`: de schil. Laadt `style.css` en `app.js`.
 - `app.js`: alle schermen, routing via de hash, acties via `data-action` en event delegation.
-  - `#/` Overzicht: groeigrafiek, weekoverzicht (vinkje met schemaletter), schematabs, oefeningenlijst, Start of "Ga verder". Bij openen staat het schema open dat aan de beurt is (het schema na dat van je laatste training).
+  - `#/` Overzicht: groeigrafiek, weekoverzicht (vinkje met schemaletter), schematabs, oefeningenlijst, Start of "Ga verder". Bij openen staat het schema open dat aan de beurt is (het schema na dat van je laatste training). Het weekoverzicht veeg je terug tot je eerste training; dubbeltik brengt je naar deze week (`setupWeeks()`, `ui.weeksBack`).
   - `#/training` Training: alle oefeningen ingeklapt, met de volgende stap al ingevuld (↑ of ↓ bij reps of gewicht als het anders is dan vorige keer). Afvinken via het rondje, openklappen om gewicht (− / + of intypen) of reps aan te passen; "Opslaan" verschijnt pas na een wijziging. Onderin "Hoe ging het?" (Mindere dag, Normaal, Erg lekker) en Training afronden. Het concept staat in `state.draft` en overleeft herladen.
   - `#/oefening/<id>` Progressie van één oefening: grafiek, repdoel-ladder, voorstel, geschiedenis.
   - `#/instellingen` Schema's, oefeningen, volgorde, backup. `#/instellingen/oefening/<id>` Oefening instellen.
@@ -30,7 +30,7 @@ Jeffreys eigen fitness-app. Doel: gymschema's bijhouden (oefeningen, sets, reps,
 - `style.css`: alle stijl, met tokens als CSS-variabelen bovenaan.
 - `sw.js`: service worker. Network-first (met `cache: 'no-cache'`), cache als terugval voor offline. `skipWaiting` + `clients.claim`.
 - `version.json`: versie van de deploy. De app haalt die op (met `?t=` tegen caches) bij terugkeren naar de app, bij focus en elke minuut, en herlaadt als er een nieuwe versie is (niet als je aan het typen bent).
-- Pull-to-refresh (in `app.js`): bovenaan trekken herlaadt de app. `overscroll-behavior-y: none` zet het iOS-veren uit, zodat dit gebaar werkt.
+- Pull-to-refresh (in `app.js`): bovenaan trekken herlaadt de app. Een zijwaartse veeg telt niet als trekken. `overscroll-behavior-y: none` zet het iOS-veren uit, zodat dit gebaar werkt.
 - `manifest.webmanifest`, `icons/` (180, 192, 512 px, gemaakt uit de app-icon).
 - `package.json`: alleen `"type": "module"` en het testscript, geen dependencies.
 
@@ -83,5 +83,4 @@ cd web && python3 -m http.server 8765
 - Gratis Apple ID: de app verloopt na 7 dagen. Data in de native app staat los van de web-app.
 
 ## Open punten
-- Uit de UX-review: rusttimer na een set, tonen welk schema aan de beurt is, lege toestanden, ongedaan maken.
-- Data uit de native app overzetten naar de web-app (export in de native app bestaat nog niet).
+- Uit de UX-review: rusttimer na een set, lege toestanden, ongedaan maken.

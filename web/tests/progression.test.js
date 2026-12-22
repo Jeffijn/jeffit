@@ -13,6 +13,8 @@ import {
   syncLinked,
   reconcile,
   weightText,
+  weekDays,
+  weekCount,
 } from '../progression.js';
 
 function exercise(overrides = {}) {
@@ -250,4 +252,21 @@ test('afronden met een zelf getypt gewicht: het doel volgt uit wat je deed', () 
   finish(ex, { weight: 40, reps: [9, 9, 8], suggestion: { type: 'moreWeight', weight: 38.5 } });
   assert.equal(ex.weight, 40);
   assert.equal(target(ex, [session([9, 9, 8], { weight: 40 })]), 8);
+});
+
+test('weekoverzicht: maandag tot en met zondag, ook over de jaargrens', () => {
+  const days = weekDays(new Date(2027, 0, 3, 23, 30)).map((d) => [d.getFullYear(), d.getMonth() + 1, d.getDate()]);
+  assert.deepEqual(days[0], [2026, 12, 28]);
+  assert.deepEqual(days[6], [2027, 1, 3]);
+  assert.equal(weekDays(new Date(2027, 0, 3), 2)[0].getDate(), 14);
+});
+
+test('weekoverzicht: loopt terug tot je eerste training, en altijd minstens 1 week', () => {
+  const now = new Date(2026, 11, 22);
+  const on = (...d) => ({ date: new Date(...d).toISOString() });
+  assert.equal(weekCount([], now), 2);
+  assert.equal(weekCount([on(2026, 11, 22)], now), 2);
+  assert.equal(weekCount([on(2026, 11, 22), on(2026, 11, 6, 20)], now), 4);
+  // Over de overgang van zomertijd naar wintertijd
+  assert.equal(weekCount([on(2026, 9, 19)], now), 10);
 });
