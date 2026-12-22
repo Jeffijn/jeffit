@@ -31,7 +31,7 @@ Jeffreys eigen fitness-app. Doel: gymschema's bijhouden (oefeningen, sets, reps,
 - `sw.js`: service worker. Network-first (met `cache: 'no-cache'`), cache als terugval voor offline. `skipWaiting` + `clients.claim`.
 - `version.json`: versie van de deploy. De app haalt die op (met `?t=` tegen caches) bij terugkeren naar de app, bij focus en elke minuut, en herlaadt als er een nieuwe versie is (niet als je aan het typen bent).
 - Pull-to-refresh (in `app.js`): bovenaan trekken herlaadt de app. Een zijwaartse veeg telt niet als trekken. `overscroll-behavior-y: none` zet het iOS-veren uit, zodat dit gebaar werkt.
-- `manifest.webmanifest`, `icons/` (180, 192, 512 px, gemaakt uit de app-icon).
+- `manifest.webmanifest`, `icons/` (180, 192, 512 px, gemaakt met `python3 tools/app-icon.py`).
 - `package.json`: alleen `"type": "module"` en het testscript, geen dependencies.
 
 ## Datamodel (`localStorage`, `jeffit.v1`)
@@ -75,7 +75,7 @@ cd web && python3 -m http.server 8765
 - Stijl: antraciet (#1D1D1D) met een crème kop (#EBE7E0), Avenir Next, rustig en minimaal. Geen licht/donker-wissel, geen accentkleur.
 - Drie koppen (`header({ size })` en `compactHeader()` in `app.js`): groot op het Overzicht, middel op schermen met data in de kop (Oefening-progressie, Training), compact op Instellingen, Oefening instellen, Geschiedenis en Training bekijken (terugknop en titel op één regel). Ronde hoeken alleen bij groot en middel. Tapdoelen minimaal 44 px.
 - iOS-statusbalk: iOS 26+ negeert `theme-color` en neemt de kleur van het eerste beeld over. Daarom zijn `html` en `body` crème (ook inline in `index.html`) en is alleen `.page` antraciet.
-- App-icon: JEFFIT in Avenir Next Condensed Bold, crème op antraciet.
+- App-icon: JEFFIT in Avenir Next Condensed Bold, crème op antraciet, met een subtiele spotlight van boven en een zachte schaduw onder het woordmerk. De native app heeft nog het vlakke icon.
 
 ## Native iOS-app (referentie, niet meer in ontwikkeling)
 - SwiftUI + SwiftData in `Jeffit/`, zelfde schermen en logica als de web-app.
