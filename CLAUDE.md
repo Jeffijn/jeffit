@@ -20,7 +20,7 @@ Jeffreys eigen fitness-app. Doel: gymschema's bijhouden (oefeningen, sets, reps,
 ## Web-app: structuur (`web/`)
 - `index.html`: de schil. Laadt `style.css` en `app.js`.
 - `app.js`: alle schermen, routing via de hash, acties via `data-action` en event delegation.
-  - `#/` Overzicht: groeigrafiek, weekoverzicht (vinkje met schemaletter), schematabs, oefeningenlijst, Start of "Ga verder". Bij openen staat het schema open dat aan de beurt is (het schema na dat van je laatste training). Het weekoverzicht veeg je terug tot je eerste training; dubbeltik brengt je naar deze week (`setupWeeks()`, `ui.weeksBack`).
+  - `#/` Overzicht: groeigrafiek, weekoverzicht (vinkje met schemaletter), schematabs, oefeningenlijst, Start. Loopt er een training, dan zweeft onderaan het scherm "Schema A bezig" met "Ga verder" (`.float-bar`, sticky zodat trekken om te verversen blijft werken). Bij openen staat het schema open dat aan de beurt is (het schema na dat van je laatste training). Het weekoverzicht veeg je terug tot je eerste training; dubbeltik brengt je naar deze week (`setupWeeks()`, `ui.weeksBack`).
   - `#/training` Training: alle oefeningen ingeklapt, met de volgende stap al ingevuld (↑ of ↓ bij reps of gewicht als het anders is dan vorige keer). Afvinken via het rondje, openklappen om gewicht (− / + of intypen) of reps aan te passen; "Opslaan" verschijnt pas na een wijziging. Onderin "Hoe ging het?" (Mindere dag, Normaal, Erg lekker) en Training afronden. Het concept staat in `state.draft` en overleeft herladen.
   - `#/oefening/<id>` Progressie van één oefening: grafiek, repdoel-ladder, voorstel, geschiedenis.
   - `#/instellingen` Schema's, oefeningen, volgorde, backup. `#/instellingen/oefening/<id>` Oefening instellen.

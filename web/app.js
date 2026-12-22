@@ -303,10 +303,13 @@ function overview() {
       ? exercises.map((ex) => exerciseRow(ex, 'open-exercise')).join('')
       : `<p class="muted small">Dit schema heeft nog geen oefeningen. Voeg ze toe via het tandwiel.</p>`;
 
+  // Floats over the content, always in view at the bottom of the screen.
   const resume =
     draft && draftPlan
-      ? `<div class="notice"><span>Training bezig: ${esc(draftPlan.name)} · ${draft.entries.filter((e) => e.done).length} van ${draft.entries.length} gedaan</span>
-          <button class="primary compact" data-action="resume">Ga verder</button></div>`
+      ? `<div class="float-bar"><div class="float-card">
+          <span class="grow"><span class="name">${esc(draftPlan.name)} bezig</span><span class="meta">${draft.entries.filter((e) => e.done).length} van ${draft.entries.length} gedaan</span></span>
+          <button class="primary compact" data-action="resume">Ga verder</button>
+        </div></div>`
       : '';
 
   const start =
@@ -322,12 +325,11 @@ function overview() {
       size: 'large',
     })}
     <main class="content">
-      ${resume}
       ${weekStrip()}
       ${plan ? planPicker('pick-plan') : ''}
       <div style="margin-top:8px">${list}</div>
     </main>
-    <div class="bottom plain">${start}</div>
+    ${resume || `<div class="bottom plain">${start}</div>`}
   </div>`;
 }
 

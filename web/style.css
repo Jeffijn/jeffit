@@ -7,6 +7,7 @@
   --field-selected: #4a4a4a;
   --card: #262626;
   --card-control: #353535;
+  --muted-on-control: #b5afa5;
   --line: #2e2e2e;
   --line-on-cream: #d3cec4;
   --outline: #3a3a3a;
@@ -640,15 +641,44 @@ button {
   font-size: 15px;
 }
 
-.notice {
-  background: var(--card);
-  border-radius: 18px;
-  padding: 14px 16px;
-  margin-bottom: 16px;
+/* Training in progress: stays at the bottom of the screen while the content
+   scrolls underneath. Sticky instead of fixed, so it moves along when you pull
+   to refresh and the last exercise is never stuck behind it. */
+.float-bar {
+  position: sticky;
+  bottom: 0;
+  padding: 24px 12px calc(env(safe-area-inset-bottom) + 12px);
+  background: linear-gradient(transparent, var(--ink) 70%);
+  pointer-events: none;
+}
+
+.float-card {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 10px 22px;
+  border-radius: 999px;
+  background: var(--card-control);
+}
+
+.float-card .grow {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 1px;
 }
+
+.float-card .name {
+  font-size: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.float-card .meta { font-size: 13px; color: var(--muted-on-control); }
+.float-card .primary { width: auto; flex: none; padding: 0 22px; }
 
 /* ---- Chart ---- */
 
