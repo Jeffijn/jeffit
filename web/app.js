@@ -335,11 +335,22 @@ function overview() {
 
 // ---------- Training ----------
 
+// Tapping the face goes through these in order, and then starts over.
 const FEELINGS = [
-  { value: 'minder', label: 'Mindere dag', hint: 'Deze training telt niet mee voor je voorstellen.' },
-  { value: 'normaal', label: 'Normaal', hint: '' },
-  { value: 'lekker', label: 'Erg lekker', hint: '' },
+  {
+    value: 'normaal',
+    label: 'Normaal',
+    face: '<path d="M9 9.6v.4M15 9.6v.4M8 14c1 1.6 2.4 2.4 4 2.4s3-.8 4-2.4"/>',
+  },
+  {
+    value: 'lekker',
+    label: 'Erg lekker',
+    face: '<path d="M7.4 10.3c.5-1.3 2.5-1.3 3 0M13.6 10.3c.5-1.3 2.5-1.3 3 0"/><path fill="currentColor" d="M7.8 13.4h8.4c0 2.5-1.8 4.3-4.2 4.3s-4.2-1.8-4.2-4.3z"/>',
+  },
+  { value: 'minder', label: 'Mindere dag', face: '<path d="M9 9.6v.4M15 9.6v.4M8.5 15h7"/>' },
 ];
+const feelingInfo = (value) => FEELINGS.find((f) => f.value === value) ?? FEELINGS[0];
+const nextFeeling = (value) => FEELINGS[(FEELINGS.indexOf(feelingInfo(value)) + 1) % FEELINGS.length];
 
 const FEELING_TAG = { minder: 'mindere dag', lekker: 'erg lekker' };
 
@@ -347,17 +358,50 @@ function feelingTag(feeling) {
   return FEELING_TAG[feeling] ? `<span class="tag">${FEELING_TAG[feeling]}</span>` : '';
 }
 
-/** Three options as a radio group. `action` gets data-value. */
-function feelingPicker(current, action, id) {
-  const hint = FEELINGS.find((f) => f.value === current)?.hint ?? '';
-  return `<div class="feeling">
-    <span class="label" id="${id}">Hoe ging het?</span>
-    <div class="picker" role="radiogroup" aria-labelledby="${id}">${FEELINGS.map(
-      (f) =>
-        `<button role="radio" aria-checked="${f.value === current}" aria-pressed="${f.value === current}" data-action="${action}" data-value="${f.value}">${f.label}</button>`
-    ).join('')}</div>
-    ${hint ? `<span class="small muted">${hint}</span>` : ''}
-  </div>`;
+/** Only shown when it is not a normal day, so the bar stays small. */
+function feelingNote(current) {
+  const now = feelingInfo(current);
+  if (now.value === 'normaal') return '';
+  return `<span class="small muted" role="status"><span style="color:var(--cream)">${now.label}</span>${now.value === 'minder' ? ' · telt niet mee voor je voorstellen' : ''}</span>`;
+}
+
+/** One round button with a face. Tapping it goes to the next feeling. */
+function feelingButton(current, action) {
+  const now = feelingInfo(current);
+  return `<button class="feeling-btn${now.value === 'normaal' ? '' : ' marked'}" data-action="${action}" aria-label="Hoe ging het? ${now.label}. Tik voor ${nextFeeling(current).label}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/>${now.face}</svg>
+  </button>`;
+}
+
+const FX_TIME = 1300;
+
+/** A short effect behind the bottom bar: lines shoot up, a ring spreads, or a few lines sink. */
+function playFeeling(value) {
+  const button = document.querySelector('.feeling-btn');
+  const bar = button?.closest('.bottom');
+  if (!bar || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  button.classList.add('pop');
+  const fx = document.createElement('div');
+  fx.className = `fx ${value}`;
+  fx.setAttribute('aria-hidden', 'true');
+  if (value === 'normaal') {
+    const b = button.getBoundingClientRect();
+    const box = bar.getBoundingClientRect();
+    const place = `left:${b.left - box.left}px;bottom:${box.bottom - b.bottom}px;width:${b.width}px;height:${b.height}px`;
+    fx.innerHTML = `<i style="${place}"></i><i style="${place};animation-delay:140ms"></i>`;
+  } else {
+    const count = value === 'lekker' ? 28 : 9;
+    // Evenly spread across the width, with loose timing and length so no pattern shows.
+    const loose = (n) => Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1;
+    fx.innerHTML = [...Array(count)]
+      .map((_, i) => {
+        const [x, size, wait] = [loose(i + 1), loose(i + 51), loose(i + 101)];
+        return `<i style="left:${((i + 0.2 + x * 0.6) / count) * 100}%;height:${Math.round(16 + size * 40)}px;animation-delay:${Math.round(wait * 340)}ms"></i>`;
+      })
+      .join('');
+  }
+  bar.append(fx);
+  setTimeout(() => fx.remove(), FX_TIME);
 }
 
 function startTraining(plan) {
@@ -413,8 +457,11 @@ function training() {
       ${rows}
     </main>
     <div class="bottom">
-      ${feelingPicker(draft.feeling ?? 'normaal', 'set-feeling', 'feeling-training')}
-      <button class="primary" data-action="finish">Training afronden</button>
+      ${feelingNote(draft.feeling)}
+      <div class="finish-row">
+        ${feelingButton(draft.feeling, 'next-feeling')}
+        <button class="primary" data-action="finish">Training afronden</button>
+      </div>
     </div>
   </div>`;
 }
@@ -761,8 +808,12 @@ function sessionScreen(id) {
     ${compactHeader({ title: longDate(s.date), caption: s.planName })}
     <main class="content tight">${rows}</main>
     <div class="bottom">
-      ${feelingPicker(s.feeling ?? 'normaal', 'set-session-feeling', 'feeling-session')}
-      ${del}
+      <div class="finish-row">
+        ${feelingButton(s.feeling, 'next-session-feeling')}
+        <span class="grow" role="status"><span>${feelingInfo(s.feeling).label}</span>${s.feeling === 'minder' ? '<span class="small muted">telt niet mee</span>' : ''}</span>
+        ${ui.askDelete ? '' : del}
+      </div>
+      ${ui.askDelete ? del : ''}
     </div>
   </div>`;
 }
@@ -898,9 +949,10 @@ const actions = {
     entry.expanded = false;
     commit();
   },
-  'set-feeling': (d) => {
-    state.draft.feeling = d.value;
+  'next-feeling': () => {
+    state.draft.feeling = nextFeeling(state.draft.feeling).value;
     commit();
+    playFeeling(state.draft.feeling);
   },
   finish: () => finishTraining(),
   'set-goal': (d) => {
@@ -1016,10 +1068,12 @@ const actions = {
     log.reps[d.set] = Math.min(50, Math.max(0, log.reps[d.set] + Number(d.delta)));
     commit();
   },
-  'set-session-feeling': (d) => {
+  'next-session-feeling': () => {
     const s = state.sessions.find((x) => location.hash.endsWith(x.id));
-    if (s) s.feeling = d.value;
+    if (!s) return;
+    s.feeling = nextFeeling(s.feeling).value;
     commit();
+    playFeeling(s.feeling);
   },
   'ask-delete': () => {
     ui.askDelete = true;
