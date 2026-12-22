@@ -224,7 +224,7 @@ function weekDay(d, onDay, today) {
   const tile = s
     ? `<button class="${cls}" data-action="open-session" data-id="${s.id}" aria-label="${esc(label)}, ${esc(onDay.map((x) => x.planName).join(' en '))} getraind. Bekijk training">${d.getDate()}</button>`
     : `<span class="${cls}" aria-label="${esc(label)}">${d.getDate()}</span>`;
-  return `<li><span class="day-label" aria-hidden="true">${WEEKDAYS[d.getDay()]}</span>${tile}<span class="check" aria-hidden="true">${s ? `${icons.check}<span class="plan-letter">${esc(letters)}</span>` : ''}</span></li>`;
+  return `<li><span class="day-label" aria-hidden="true">${WEEKDAYS[d.getDay()]}</span>${tile}<span class="check" aria-hidden="true">${s ? `<span class="plan-letter">${esc(letters)}</span>${icons.check}` : ''}</span></li>`;
 }
 
 const DOUBLE_TAP = 300;
