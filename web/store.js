@@ -43,7 +43,7 @@ export function createPlan(state) {
 
 /** Schema A and B, as in Jeffit/SeedData.swift. */
 export function seed() {
-  const warmup = 'Warming-up: roeien, 7 min';
+  const warmup = 'Roeien, 7 min';
   const a = [
     ['Incline dumbbell press', 22, 2],
     ['Lat pulldown', 41, 2.5],
@@ -91,6 +91,12 @@ export function save(state) {
   localStorage.setItem(KEY, JSON.stringify(state));
 }
 
+/** The field is already called Warming-up, so "Warming-up: roeien" becomes "Roeien". */
+function withoutWarmupLabel(note) {
+  const rest = note.replace(/^\s*warming[\s-]?up\b\s*[:·-]?\s*/i, '');
+  return rest && rest !== note ? rest[0].toUpperCase() + rest.slice(1) : note;
+}
+
 /** Fills in missing fields, so older exports keep working. */
 export function normalize(data) {
   if (!data || !Array.isArray(data.plans) || !Array.isArray(data.sessions)) {
@@ -98,7 +104,7 @@ export function normalize(data) {
   }
   for (const plan of data.plans) {
     plan.id ??= uid();
-    plan.note ??= '';
+    plan.note = withoutWarmupLabel(plan.note ?? '');
     plan.exercises ??= [];
     for (const ex of plan.exercises) {
       ex.id ??= uid();

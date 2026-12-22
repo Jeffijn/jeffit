@@ -439,6 +439,9 @@ function startTraining(plan) {
   go('#/training');
 }
 
+/** "Roeien" becomes "roeien" after a label. Abbreviations such as "HIIT" keep their capitals. */
+const midSentence = (text) => (/^\p{Lu}(\p{Ll}|\s)/u.test(text) ? text[0].toLowerCase() + text.slice(1) : text);
+
 /** Bin in the header. It opens a small menu with the one action; tapping anywhere else closes it. */
 function discardMenu() {
   const open = ui.askDiscard;
@@ -474,7 +477,7 @@ function training() {
       body: `<h1 style="font-size:28px">${esc(plan.name)}</h1>`,
     })}
     <main class="content tight">
-      ${plan.note ? `<p class="warmup">${esc(plan.note)}</p>` : ''}
+      ${plan.note ? `<p class="warmup">Warming-up: ${esc(midSentence(plan.note))}</p>` : ''}
       ${rows}
     </main>
     <div class="bottom">
