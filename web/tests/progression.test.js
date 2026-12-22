@@ -7,6 +7,11 @@ import {
   growthSeries,
   actionTitle,
   hint,
+  linked,
+  finish,
+  sessionsFor,
+  syncLinked,
+  reconcile,
   weightText,
 } from '../progression.js';
 
@@ -130,8 +135,8 @@ test('oefening zonder gewicht krijgt alleen repvoorstellen', () => {
 });
 
 test('gemiddelde groei over oefeningen in procent', () => {
-  const a = exercise({ id: 'a' });
-  const b = exercise({ id: 'b' });
+  const a = exercise({ id: 'a', name: 'Row' });
+  const b = exercise({ id: 'b', name: 'Face pull' });
   const sessions = [
     session([8, 8, 8], { weight: 40, exerciseId: 'a' }),
     session([8, 8, 8], { weight: 20, exerciseId: 'b' }),
@@ -160,4 +165,89 @@ test('na 1 training op 3 x 12 met een lager doel: eerst doel 12, daarna pas meer
   assert.equal(suggestion(ex, first), null);
   const second = [...first, session([12, 12, 12])];
   assert.deepEqual(suggestion(ex, second), { type: 'moreWeight', weight: 38.5 });
+});
+
+// Same exercise in two schemas
+
+const pecA = (o) => exercise({ id: 'a', name: 'Pec-fly (machine)', ...o });
+const pecB = (o) => exercise({ id: 'b', name: ' pec-fly  (Machine) ', ...o });
+
+test('dezelfde naam is dezelfde oefening, hoofdletters en spaties tellen niet', () => {
+  const a = pecA(), b = pecB(), other = exercise({ id: 'c', name: 'Face pull' });
+  assert.deepEqual(linked(a, [a, b, other]), [a, b]);
+  assert.deepEqual(linked(other, [a, b, other]), [other]);
+});
+
+test('nieuwe oefeningen zonder eigen naam worden niet gekoppeld', () => {
+  const a = exercise({ id: 'a', name: 'Nieuwe oefening' }), b = exercise({ id: 'b', name: 'Nieuwe oefening' });
+  assert.deepEqual(linked(a, [a, b]), [a]);
+  const c = exercise({ id: 'c', name: '' }), d = exercise({ id: 'd', name: '' });
+  assert.deepEqual(linked(c, [c, d]), [c]);
+});
+
+test('3 x 12 in schema A en in schema B telt samen als 2 trainingen', () => {
+  const a = pecA({ targetReps: 12 }), b = pecB({ targetReps: 12 });
+  const sessions = [session([12, 12, 12], { exerciseId: 'a' }), session([12, 12, 12], { exerciseId: 'b' })];
+  assert.equal(suggestion(a, sessions), null);
+  for (const ex of [a, b]) {
+    assert.deepEqual(suggestion(ex, sessionsFor(ex, [a, b], sessions)), { type: 'moreWeight', weight: 38.5 });
+  }
+});
+
+test('een aanpassing gaat mee naar het andere schema, notities niet', () => {
+  const a = pecA({ notes: 'stand 4' }), b = pecB({ weight: 30, notes: 'stand 5' });
+  apply({ type: 'moreWeight', weight: 38.5 }, a);
+  syncLinked(a, [a, b]);
+  assert.equal(b.weight, 38.5);
+  assert.equal(b.targetReps, 8);
+  assert.equal(b.notes, 'stand 5');
+});
+
+test('bij verschil wint de oefening die je het laatst trainde', () => {
+  const a = pecA({ weight: 59 }), b = pecB({ weight: 52 });
+  const sessions = [session([8, 8, 8], { exerciseId: 'a', weight: 59 }), session([9, 9, 9], { exerciseId: 'b', weight: 52 })];
+  reconcile([a, b], sessions);
+  assert.equal(a.weight, 52);
+  const c = pecA({ weight: null }), d = pecB({ weight: 52 });
+  reconcile([c, d], []);
+  assert.equal(c.weight, 52);
+});
+
+test('een gedeelde oefening telt een keer mee in de groeigrafiek', () => {
+  const a = pecA(), b = pecB(), c = exercise({ id: 'c', name: 'Face pull' });
+  const sessions = [
+    session([8, 8, 8], { weight: 40, exerciseId: 'a' }),
+    session([8, 8, 8], { weight: 20, exerciseId: 'c' }),
+    session([8, 8, 8], { weight: 44, exerciseId: 'b' }),
+  ];
+  assert.equal(Math.round(growthSeries([a, b, c], sessions).at(-1).percent), 5); // (10% + 0%) / 2
+});
+
+// Finishing an exercise
+
+test('afronden: doel gehaald gaat omhoog, niet gehaald of teruggezet blijft staan', () => {
+  const next = { type: 'moreReps', reps: 10 };
+  const a = exercise({ targetReps: 9 });
+  finish(a, { weight: 36, reps: [10, 10, 10], suggestion: next });
+  assert.equal(a.targetReps, 10);
+  const b = exercise({ targetReps: 9 });
+  finish(b, { weight: 36, reps: [10, 9, 9], suggestion: next });
+  assert.equal(b.targetReps, 9);
+});
+
+test('afronden: voorgesteld gewicht overnemen of terugzetten', () => {
+  const next = { type: 'moreWeight', weight: 38.5 };
+  const a = exercise({ targetReps: 12 });
+  finish(a, { weight: 38.5, reps: [8, 8, 8], suggestion: next });
+  assert.deepEqual([a.weight, a.targetReps], [38.5, 8]);
+  const b = exercise({ targetReps: 12 });
+  finish(b, { weight: 36, reps: [12, 12, 12], suggestion: next });
+  assert.deepEqual([b.weight, b.targetReps], [36, 12]);
+});
+
+test('afronden met een zelf getypt gewicht: het doel volgt uit wat je deed', () => {
+  const ex = exercise({ targetReps: 12 });
+  finish(ex, { weight: 40, reps: [9, 9, 8], suggestion: { type: 'moreWeight', weight: 38.5 } });
+  assert.equal(ex.weight, 40);
+  assert.equal(target(ex, [session([9, 9, 8], { weight: 40 })]), 8);
 });

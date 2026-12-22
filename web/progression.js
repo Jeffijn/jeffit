@@ -56,6 +56,63 @@ function sameWeight(a, b) {
   return Math.abs(a - b) < 0.001;
 }
 
+// ---- Same exercise in several schemas ----
+//
+// Exercises with the same name are one exercise: sessions count together and
+// everything that drives the progression is kept equal. Notes and order stay
+// per schema.
+
+export const NEW_EXERCISE_NAME = 'Nieuwe oefening';
+const SHARED_FIELDS = ['weight', 'targetReps', 'increment', 'targetSets', 'repMin', 'repMax', 'lastIncreaseDate'];
+
+function nameKey(name) {
+  const key = String(name ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return key === NEW_EXERCISE_NAME.toLowerCase() ? '' : key;
+}
+
+/** All exercises with the same name, including this one. */
+export function linked(exercise, exercises) {
+  const key = nameKey(exercise.name);
+  return key ? exercises.filter((e) => e === exercise || nameKey(e.name) === key) : [exercise];
+}
+
+/** The sessions as seen by this exercise: logs of linked exercises count as its own. */
+export function sessionsFor(exercise, exercises, sessions) {
+  const ids = new Set(linked(exercise, exercises).map((e) => e.id));
+  if (ids.size < 2) return sessions;
+  return sessions.map((session) => ({
+    ...session,
+    logs: session.logs.map((log) => (ids.has(log.exerciseId) ? { ...log, exerciseId: exercise.id } : log)),
+  }));
+}
+
+/** Copies the shared fields of this exercise to the linked ones (mutates them). */
+export function syncLinked(exercise, exercises) {
+  for (const other of linked(exercise, exercises)) {
+    if (other === exercise) continue;
+    for (const field of SHARED_FIELDS) other[field] = exercise[field];
+  }
+}
+
+/**
+ * Makes linked exercises equal. The one you trained last wins; without
+ * sessions the first one with a weight.
+ */
+export function reconcile(exercises, sessions) {
+  const lastTrained = (e) => new Date(logsFor(e, sessions)[0]?.date ?? 0).getTime();
+  const seen = new Set();
+  for (const exercise of exercises) {
+    if (seen.has(exercise)) continue;
+    const group = linked(exercise, exercises);
+    group.forEach((e) => seen.add(e));
+    if (group.length < 2) continue;
+    const [source] = [...group].sort(
+      (a, b) => lastTrained(b) - lastTrained(a) || (b.weight != null) - (a.weight != null)
+    );
+    syncLinked(source, exercises);
+  }
+}
+
 // ---- Rep goal ----
 
 export function range(exercise) {
@@ -141,6 +198,24 @@ export function apply(s, exercise, now = new Date()) {
   }
 }
 
+/**
+ * Records a finished exercise of a training (mutates the exercise).
+ * entry: { weight, reps, suggestion }
+ */
+export function finish(exercise, { weight, reps, suggestion: next }) {
+  const changed = !sameWeight(weight, exercise.weight);
+  exercise.weight = weight;
+  if (next?.type === 'moreReps') {
+    // Goal not reached or set back: the old goal stays.
+    if (!changed && reps.every((r) => r >= next.reps)) apply(next, exercise);
+  } else if (next && sameWeight(weight, next.weight)) {
+    apply(next, exercise);
+    return;
+  }
+  // A weight of your own: the goal follows from what you did with it.
+  if (changed) exercise.targetReps = null;
+}
+
 export function actionTitle(s) {
   if (s.type === 'moreReps') return `Doel naar ${s.reps}`;
   if (s.type === 'moreWeight') return `Naar ${weightText(s.weight)}`;
@@ -187,7 +262,8 @@ function startOfDay(date) {
 /** Average growth of the working weight over all exercises, in percent, per training day. */
 export function growthSeries(exercises, sessions) {
   const perExercise = exercises
-    .map((ex) => logsFor(ex, sessions).filter((l) => (l.weight ?? 0) > 0).reverse())
+    .filter((ex) => linked(ex, exercises)[0] === ex) // linked exercises count once
+    .map((ex) => logsFor(ex, sessionsFor(ex, exercises, sessions)).filter((l) => (l.weight ?? 0) > 0).reverse())
     .filter((list) => list.length > 0);
   const days = [...new Set(perExercise.flatMap((list) => list.map((l) => startOfDay(l.date))))].sort(
     (a, b) => a - b

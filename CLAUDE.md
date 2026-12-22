@@ -21,7 +21,7 @@ Jeffreys eigen fitness-app. Doel: gymschema's bijhouden (oefeningen, sets, reps,
 - `index.html`: de schil. Laadt `style.css` en `app.js`.
 - `app.js`: alle schermen, routing via de hash, acties via `data-action` en event delegation.
   - `#/` Overzicht: groeigrafiek, weekoverzicht (vinkje met schemaletter), schematabs, oefeningenlijst, Start of "Ga verder". Bij openen staat het schema open dat aan de beurt is (het schema na dat van je laatste training).
-  - `#/training` Training: alle oefeningen ingeklapt, met de volgende stap al ingevuld (↑ of ↓ bij reps of gewicht als het anders is dan vorige keer). Afvinken via het rondje, openklappen om gewicht of reps aan te passen; "Opslaan" verschijnt pas na een wijziging. Onderin "Hoe ging het?" (Mindere dag, Normaal, Erg lekker) en Training afronden. Het concept staat in `state.draft` en overleeft herladen.
+  - `#/training` Training: alle oefeningen ingeklapt, met de volgende stap al ingevuld (↑ of ↓ bij reps of gewicht als het anders is dan vorige keer). Afvinken via het rondje, openklappen om gewicht (− / + of intypen) of reps aan te passen; "Opslaan" verschijnt pas na een wijziging. Onderin "Hoe ging het?" (Mindere dag, Normaal, Erg lekker) en Training afronden. Het concept staat in `state.draft` en overleeft herladen.
   - `#/oefening/<id>` Progressie van één oefening: grafiek, repdoel-ladder, voorstel, geschiedenis.
   - `#/instellingen` Schema's, oefeningen, volgorde, backup. `#/instellingen/oefening/<id>` Oefening instellen.
   - `#/geschiedenis` Alle trainingen per maand. `#/training/<sessionId>` Training bekijken, aanpassen, dag-gevoel wijzigen, verwijderen.
@@ -44,12 +44,15 @@ Jeffreys eigen fitness-app. Doel: gymschema's bijhouden (oefeningen, sets, reps,
 ## Progressie-logica (double progression met repdoel)
 - Elke oefening heeft een repbereik (standaard 8 tot 12), sets (standaard 3) en een stapgrootte in kg.
 - Repdoel: één getal binnen het bereik. Leeg = afgeleid uit de laatste training op het huidige gewicht.
-- Voorstellen (`suggestion()`). Een nieuwe training vult de volgende stap vooraf in, met ↑/↓; pas bij opslaan wordt het doel of gewicht aangepast. Met − zet je het terug, en dan verandert er niets. Op de progressiepagina kun je een voorstel ook los bevestigen:
+- Voorstellen (`suggestion()`). Een nieuwe training vult de volgende stap vooraf in, met ↑/↓; pas bij opslaan wordt het doel of gewicht aangepast. Zet je het terug of haal je het doel niet, dan blijft het oude doel staan. Typ je een eigen gewicht, dan volgt het repdoel uit wat je daarmee deed (`finish()`). Op de progressiepagina kun je een voorstel ook los bevestigen:
   - Alle sets op of boven het repdoel (1 training): nieuw doel = 1 rep boven wat je minimaal haalde, maximaal de bovenkant van het bereik (12, 12, 12 met doel 9 wordt doel 12).
   - 2 trainingen alle sets op het maximum: voorstel 1 stap zwaarder. Daarna begint het repdoel weer op het minimum.
   - 2 trainingen onder het minimum: voorstel 1 stap terug.
 - Doel niet gehaald: het doel blijft staan. Het repdoel is zelf te verzetten via de ladder.
 - Hoe ging het: "Mindere dag" telt niet mee voor voorstellen. "Normaal" (standaard) en "Erg lekker" tellen gewoon mee; "erg lekker" is alleen een label in de geschiedenis.
+- **Zelfde naam = zelfde oefening**, ook in verschillende schema's (hoofdletters en spaties tellen niet, "Nieuwe oefening" wordt niet gekoppeld). Trainingen tellen samen, en gewicht, repdoel, stapgrootte, sets en repbereik lopen gelijk. Notities en volgorde zijn per schema.
+  - In `app.js` altijd `sessionsFor(ex)` aan `P.*` meegeven in plaats van `state.sessions`, en na elke wijziging van een gedeeld veld `syncLinked(ex)` aanroepen.
+  - `P.reconcile()` trekt verschillen gelijk bij het laden, importeren en hernoemen: de oefening die het laatst getraind is wint.
 - Alleen trainingen op het huidige gewicht tellen mee. Techniek wordt niet bijgehouden.
 - Grafiek op het Overzicht: gemiddelde groei van het werkgewicht in procent over alle oefeningen.
 
@@ -68,6 +71,7 @@ cd web && python3 -m http.server 8765
 
 ## Ontwerp
 - Ontwerpcanvas met alle schermen, besluiten en klikbaar prototype: https://claude.ai/artifact/Hzf9VLGdodTU8J3UGu6rXx
+- Reps staan overal als "12, 12, 12" (één getal per set), gepland en gedaan.
 - Stijl: antraciet (#1D1D1D) met een crème kop (#EBE7E0), Avenir Next, rustig en minimaal. Geen licht/donker-wissel, geen accentkleur.
 - Drie koppen (`header({ size })` en `compactHeader()` in `app.js`): groot op het Overzicht, middel op schermen met data in de kop (Oefening-progressie, Training), compact op Instellingen, Oefening instellen, Geschiedenis en Training bekijken (terugknop en titel op één regel). Ronde hoeken alleen bij groot en middel. Tapdoelen minimaal 44 px.
 - iOS-statusbalk: iOS 26+ negeert `theme-color` en neemt de kleur van het eerste beeld over. Daarom zijn `html` en `body` crème (ook inline in `index.html`) en is alleen `.page` antraciet.

@@ -1,6 +1,8 @@
 // Local storage for Jeffit: plans, exercises, sessions and the training in
 // progress. Everything lives in one JSON document in localStorage.
 
+import { NEW_EXERCISE_NAME } from './progression.js';
+
 const KEY = 'jeffit.v1';
 export const SCHEMA_VERSION = 1;
 
@@ -26,7 +28,7 @@ function newExercise(name, order, weight, increment = 2.5) {
 
 export function createExercise(plan) {
   const order = Math.max(-1, ...plan.exercises.map((e) => e.order)) + 1;
-  const ex = newExercise('Nieuwe oefening', order, null);
+  const ex = newExercise(NEW_EXERCISE_NAME, order, null);
   plan.exercises.push(ex);
   return ex;
 }

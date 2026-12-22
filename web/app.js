@@ -50,6 +50,9 @@ const icons = {
 };
 
 const allExercises = () => state.plans.flatMap((p) => p.exercises);
+/** Sessions for this exercise, including the same exercise in other schemas. */
+const sessionsFor = (ex) => P.sessionsFor(ex, allExercises(), state.sessions);
+const syncLinked = (ex) => P.syncLinked(ex, allExercises());
 const sortedPlans = () => [...state.plans].sort((a, b) => a.order - b.order);
 const sortedExercises = (plan) => [...plan.exercises].sort((a, b) => a.order - b.order);
 const findExercise = (id) => {
@@ -69,6 +72,15 @@ function nextPlanIndex() {
   let i = plans.findIndex((p) => p.id === last.planId);
   if (i < 0) i = plans.findIndex((p) => p.name === last.planName);
   return i < 0 ? 0 : (i + 1) % plans.length;
+}
+
+/** Before deleting: hand the logs to the same exercise in another schema, if there is one. */
+function handOverLogs(ex, leaving = [ex]) {
+  const heir = P.linked(ex, allExercises()).find((e) => !leaving.includes(e));
+  if (!heir) return;
+  for (const session of state.sessions) {
+    for (const log of session.logs) if (log.exerciseId === ex.id) log.exerciseId = heir.id;
+  }
 }
 
 function selectedPlan() {
@@ -109,6 +121,12 @@ function backButton(label = 'Terug', action = 'back') {
 
 function round(symbol, label, action, data = '') {
   return `<button class="round" data-action="${action}" ${data} aria-label="${esc(label)}">${symbol}</button>`;
+}
+
+/** The big weight between − and +: tap to type. */
+function weightInput(weight, field, data) {
+  const text = weight == null ? '' : P.kg(weight);
+  return `<label class="big weight-input"><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" aria-label="Gewicht in kg" data-field="${field}" ${data} value="${esc(text)}" placeholder="–" size="${Math.max(text.length, 2)}"><span aria-hidden="true">kg</span></label>`;
 }
 
 function lineChart(values, height) {
@@ -194,14 +212,14 @@ function weekStrip() {
 }
 
 function exerciseRow(ex, action) {
-  const s = P.suggestion(ex, state.sessions);
-  const goal = P.target(ex, state.sessions);
+  const s = P.suggestion(ex, sessionsFor(ex));
+  const goal = P.target(ex, sessionsFor(ex));
   const sets = Math.max(ex.targetSets, 1);
   const repArrow = s?.type === 'moreReps' ? ' <span style="color:var(--cream)" aria-hidden="true">↑</span>' : '';
   const weightArrow = s?.type === 'moreWeight' ? ' ↑' : s?.type === 'lessWeight' ? ' ↓' : '';
   const label = `${ex.name}, ${sets} keer ${goal} reps, ${P.weightText(ex.weight)}${s ? `. ${P.accessibleText(s)}` : ''}`;
   return `<button class="list-row" data-action="${action}" data-id="${ex.id}" aria-label="${esc(label)}">
-    <span class="grow"><span class="name">${esc(ex.name)}</span><span class="meta">${sets} × ${goal} reps${repArrow}</span></span>
+    <span class="grow"><span class="name">${esc(ex.name)}</span><span class="meta">${Array(sets).fill(goal).join(', ')}${repArrow}</span></span>
     <span class="value">${ex.weight == null ? '–' : `${P.kg(ex.weight)} kg`}${weightArrow}</span>
     <span class="chevron">${icons.chevron}</span>
   </button>`;
@@ -287,9 +305,9 @@ function startTraining(plan) {
     feeling: 'normaal',
     entries: sortedExercises(plan).map((ex) => {
       // The next step is filled in already; what you save is what counts.
-      const s = P.suggestion(ex, state.sessions);
+      const s = P.suggestion(ex, sessionsFor(ex));
       const lo = P.range(ex).lo;
-      const reps = !s ? P.target(ex, state.sessions) : s.type === 'moreReps' ? s.reps : lo;
+      const reps = !s ? P.target(ex, sessionsFor(ex)) : s.type === 'moreReps' ? s.reps : lo;
       const weight = s && s.type !== 'moreReps' ? s.weight : ex.weight;
       return {
         exerciseId: ex.id,
@@ -345,14 +363,25 @@ function checkButton(entry, ex, i) {
   </button>`;
 }
 
+/** Compared with the weight you worked with last time. */
+function entryWeightMark({ exerciseId, weight }) {
+  const before = findExercise(exerciseId)?.ex.weight;
+  if (weight == null || before == null || weight === before) return '';
+  return weight > before ? ' ↑' : ' ↓';
+}
+
+function entryWeight(entry) {
+  const mark = entryWeightMark(entry);
+  const text = entry.weight == null ? '–' : `${P.kg(entry.weight)} kg`;
+  return `${esc(text)}${mark ? `<span class="raise" aria-hidden="true">${mark}</span>` : ''}`;
+}
+
 /** The same row in both states, so nothing moves when it opens or closes. */
 function entryRow(entry, ex, i) {
   const s = entry.suggestion;
-  const planned = !s ? P.target(ex, state.sessions) : s.type === 'moreReps' ? s.reps : P.range(ex).lo;
-  const repsUp = s?.type === 'moreReps' && !entry.done;
-  const weightMark = s && s.type !== 'moreReps' && entry.weight === s.weight ? (s.type === 'moreWeight' ? ' ↑' : ' ↓') : '';
-  const sub = entry.done ? entry.reps.join(', ') : `${entry.reps.length} × ${planned} reps`;
-  const weight = entry.weight == null ? '–' : `${P.kg(entry.weight)} kg`;
+  const repsUp = s?.type === 'moreReps' && !entry.done && entry.reps.every((r) => r >= s.reps);
+  const weightMark = entryWeightMark(entry);
+  const sub = entry.reps.join(', ');
   const change = repsUp || weightMark === ' ↑' ? 'Hoger dan vorige keer. ' : weightMark === ' ↓' ? 'Lichter dan vorige keer. ' : '';
   const label = `${ex.name}. ${sub}, ${P.weightText(entry.weight)}. ${change}${entry.expanded ? 'Inklappen' : 'Openen om aan te passen'}`;
   return `<div class="todo-row">
@@ -362,17 +391,16 @@ function entryRow(entry, ex, i) {
         <span style="font-size:16px;${entry.done ? 'color:var(--muted)' : ''}">${esc(ex.name)}</span>
         <span class="small muted">${esc(sub)}${repsUp ? ' <span class="raise" aria-hidden="true">↑</span>' : ''}</span>
       </span>
-      <span class="value">${esc(weight)}${weightMark ? `<span class="raise" aria-hidden="true">${weightMark}</span>` : ''}</span>
+      <span class="value">${entryWeight(entry)}</span>
       <span class="chevron${entry.expanded ? ' up' : ''}" aria-hidden="true">${icons.chevron}</span>
     </button>
   </div>`;
 }
 
 function openCard(entry, ex, i) {
-  const s = P.suggestion(ex, state.sessions);
   const next = entry.suggestion;
   const suggestionRow = next
-    ? `<p class="small muted" style="margin:0 0 8px">${next.type === 'lessWeight' ? '↓ Lichter dan vorige keer' : '↑ Hoger dan vorige keer'} · ${esc(P.reason(next, ex, state.sessions))}</p>`
+    ? `<p class="small muted" style="margin:0 0 8px">${next.type === 'lessWeight' ? '↓ Lichter dan vorige keer' : '↑ Hoger dan vorige keer'} · ${esc(P.reason(next, ex, sessionsFor(ex)))}</p>`
     : '';
   const sets = entry.reps
     .map(
@@ -389,7 +417,7 @@ function openCard(entry, ex, i) {
       ${suggestionRow}
       <div class="stepper">
         ${round('−', 'Gewicht 1 stap lager', 'weight', `data-index="${i}" data-delta="-1"`)}
-        <span class="big"><strong>${esc(P.weightText(entry.weight))}</strong></span>
+        ${weightInput(entry.weight, 'entry-weight', `data-index="${i}"`)}
         ${round('+', 'Gewicht 1 stap hoger', 'weight', `data-index="${i}" data-delta="1"`)}
       </div>
       ${sets}
@@ -397,7 +425,7 @@ function openCard(entry, ex, i) {
         <button data-action="add-set" data-index="${i}">+ Set</button>
         ${entry.reps.length > 1 ? `<button data-action="remove-set" data-index="${i}">− Set</button>` : ''}
       </div>
-      ${entry.dirty ? `<button class="primary compact" data-action="save-entry" data-index="${i}" style="margin-top:6px">Opslaan</button>` : ''}
+      <button class="primary compact" data-action="save-entry" data-index="${i}" style="margin-top:6px" ${entry.dirty ? '' : 'hidden'}>Opslaan</button>
     </div>
   </section>`;
 }
@@ -419,9 +447,8 @@ function finishTraining() {
       feeling: draft.feeling ?? 'normaal',
       logs: done.map(({ e, i }) => {
         const { ex } = findExercise(e.exerciseId);
-        ex.weight = e.weight;
-        const next = e.suggestion;
-        if (next && (next.type === 'moreReps' || e.weight === next.weight)) P.apply(next, ex);
+        P.finish(ex, e);
+        syncLinked(ex);
         return { exerciseId: ex.id, exerciseName: ex.name, order: i, weight: e.weight, reps: [...e.reps] };
       }),
     };
@@ -439,7 +466,7 @@ function exerciseProgress(id) {
   const found = findExercise(id);
   if (!found) return notFound();
   const { ex } = found;
-  const logs = P.logsFor(ex, state.sessions);
+  const logs = P.logsFor(ex, sessionsFor(ex));
   const weighted = logs.filter((l) => l.weight != null).reverse();
   const first = weighted[0];
   let sub = P.weightText(ex.weight);
@@ -448,7 +475,7 @@ function exerciseProgress(id) {
     sub += ` · ${diff > 0 ? '+' : '−'}${P.kg(Math.abs(diff))} kg sinds ${month(first.date)}`;
   }
   const r = P.range(ex);
-  const goal = P.target(ex, state.sessions);
+  const goal = P.target(ex, sessionsFor(ex));
   const ladder = [];
   for (let n = r.lo; n <= r.hi; n++) {
     const cls = n < goal ? 'below' : n === goal ? 'goal' : n === goal + 1 ? 'next' : '';
@@ -456,10 +483,10 @@ function exerciseProgress(id) {
       `<button class="${cls}" data-action="set-goal" data-id="${ex.id}" data-reps="${n}" aria-label="Repdoel ${n}" aria-pressed="${n === goal}">${n}</button>`
     );
   }
-  const s = P.suggestion(ex, state.sessions);
+  const s = P.suggestion(ex, sessionsFor(ex));
   const suggest = s
-    ? `<span>${esc(P.reason(s, ex, state.sessions))}</span><button class="outline" data-action="accept" data-id="${ex.id}">${esc(P.actionTitle(s))}</button>`
-    : `<span>${esc(P.hint(ex, state.sessions))}</span>`;
+    ? `<span>${esc(P.reason(s, ex, sessionsFor(ex)))}</span><button class="outline" data-action="accept" data-id="${ex.id}">${esc(P.actionTitle(s))}</button>`
+    : `<span>${esc(P.hint(ex, sessionsFor(ex)))}</span>`;
   const history = logs.length
     ? logs
         .map(
@@ -543,6 +570,14 @@ function settings() {
   </div>`;
 }
 
+function sharedNote(ex) {
+  const names = state.plans
+    .filter((p) => p.exercises.some((e) => e !== ex && P.linked(ex, allExercises()).includes(e)))
+    .map((p) => p.name);
+  if (!names.length) return '';
+  return `<p class="small muted" style="margin:8px 0 0">Staat ook in ${esc(names.join(' en '))}. Progressie en instellingen zijn gedeeld, notities niet.</p>`;
+}
+
 function exerciseSettings(id) {
   const found = findExercise(id);
   if (!found) return notFound();
@@ -561,6 +596,7 @@ function exerciseSettings(id) {
     <main class="content">
       <label class="label" for="ex-name">Naam</label>
       <input id="ex-name" class="box-input" data-field="ex-name" data-id="${ex.id}" value="${esc(ex.name)}" placeholder="Naam van de oefening" autocomplete="off">
+      ${sharedNote(ex)}
       <button class="list-row" data-action="go" data-to="#/oefening/${ex.id}" style="margin-top:12px"><span class="grow"><span class="name">Progressie en geschiedenis</span></span><span class="chevron">${icons.chevron}</span></button>
       <div class="field-row"><label for="ex-weight">Gewicht</label><input id="ex-weight" inputmode="decimal" data-field="ex-weight" data-id="${ex.id}" value="${ex.weight == null ? '' : esc(P.kg(ex.weight))}" placeholder="geen"><span class="muted">kg</span></div>
       ${counter('Sets', 'targetSets', ex.targetSets, 1, 10)}
@@ -634,7 +670,7 @@ function sessionScreen(id) {
           <div class="divider" style="margin-top:10px"></div>
           <div class="stepper">
             ${round('−', 'Gewicht 1 stap lager', 'log-weight', `data-id="${s.id}" data-index="${i}" data-step="${step}" data-delta="-1"`)}
-            <span class="big"><strong>${esc(P.weightText(log.weight))}</strong></span>
+            ${weightInput(log.weight, 'log-weight', `data-id="${s.id}" data-index="${i}"`)}
             ${round('+', 'Gewicht 1 stap hoger', 'log-weight', `data-id="${s.id}" data-index="${i}" data-step="${step}" data-delta="1"`)}
           </div>
           ${log.reps
@@ -782,11 +818,11 @@ const actions = {
   'accept-in-training': (d) => {
     const entry = state.draft.entries[d.index];
     const { ex } = findExercise(entry.exerciseId);
-    const s = P.suggestion(ex, state.sessions);
+    const s = P.suggestion(ex, sessionsFor(ex));
     if (!s) return;
     P.apply(s, ex);
     entry.weight = ex.weight;
-    entry.reps = entry.reps.map(() => P.target(ex, state.sessions));
+    entry.reps = entry.reps.map(() => P.target(ex, sessionsFor(ex)));
     entry.dirty = true;
     commit();
   },
@@ -803,13 +839,16 @@ const actions = {
   },
   finish: () => finishTraining(),
   'set-goal': (d) => {
-    findExercise(d.id).ex.targetReps = Number(d.reps);
+    const { ex } = findExercise(d.id);
+    ex.targetReps = Number(d.reps);
+    syncLinked(ex);
     commit();
   },
   accept: (d) => {
     const { ex } = findExercise(d.id);
-    const s = P.suggestion(ex, state.sessions);
+    const s = P.suggestion(ex, sessionsFor(ex));
     if (s) P.apply(s, ex);
+    syncLinked(ex);
     commit();
   },
   'add-plan': () => {
@@ -832,6 +871,7 @@ const actions = {
     const plan = selectedPlan();
     if (!plan) return;
     if (!confirm(`${plan.name} verwijderen? De oefeningen van dit schema verdwijnen. Je trainingsgeschiedenis blijft bewaard.`)) return;
+    plan.exercises.forEach((ex) => handOverLogs(ex, plan.exercises));
     state.plans = state.plans.filter((p) => p !== plan);
     if (state.draft?.planId === plan.id) state.draft = null;
     state.selectedPlan = 0;
@@ -850,10 +890,13 @@ const actions = {
     if (d.field === 'targetSets') ex.targetSets = Math.min(10, Math.max(1, v));
     if (d.field === 'repMin') ex.repMin = Math.min(ex.repMax, Math.max(1, v));
     if (d.field === 'repMax') ex.repMax = Math.min(30, Math.max(ex.repMin, v));
+    syncLinked(ex);
     commit();
   },
   'set-step': (d) => {
-    findExercise(d.id).ex.increment = Number(d.step);
+    const { ex } = findExercise(d.id);
+    ex.increment = Number(d.step);
+    syncLinked(ex);
     commit();
   },
   'move-exercise': (d) => {
@@ -869,6 +912,7 @@ const actions = {
   'delete-exercise': (d) => {
     const { plan, ex } = findExercise(d.id);
     if (!confirm(`${ex.name} verwijderen? Je trainingsgeschiedenis van deze oefening blijft bewaard.`)) return;
+    handOverLogs(ex);
     plan.exercises = plan.exercises.filter((e) => e !== ex);
     if (state.draft) state.draft.entries = state.draft.entries.filter((e) => e.exerciseId !== ex.id);
     S.save(state);
@@ -938,8 +982,17 @@ document.addEventListener('click', (event) => {
   const handler = actions[el.dataset.action];
   if (handler) {
     event.preventDefault();
+    if (isTyping()) document.activeElement.blur();
     handler(el.dataset, el);
   }
+});
+
+// Tapping the weight selects it, so you can type over it. Done closes the keyboard.
+document.addEventListener('focusin', (event) => {
+  if (event.target.closest('.weight-input')) setTimeout(() => event.target.setSelectionRange(0, event.target.value.length), 0);
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && event.target.tagName === 'INPUT') event.target.blur();
 });
 
 // Text fields save while typing, without re-rendering (keeps the keyboard open).
@@ -954,10 +1007,29 @@ document.addEventListener('input', (event) => {
     const title = document.getElementById('ex-title');
     if (title) title.textContent = el.value || 'Oefening';
   }
+  if (field === 'entry-weight' || field === 'log-weight') {
+    el.size = Math.max(el.value.length, 2);
+    const n = parseNumber(el.value);
+    if (n == null) return; // empty or not a number yet: keep the last weight
+    if (field === 'log-weight') {
+      sortedLogs(el.dataset.id)[el.dataset.index].weight = n;
+    } else {
+      const entry = state.draft.entries[el.dataset.index];
+      entry.weight = n;
+      entry.dirty = true;
+      const box = el.closest('.entry');
+      box.querySelector('.value').innerHTML = entryWeight(entry);
+      box.querySelector('[data-action="save-entry"]').hidden = false;
+    }
+  }
   if (field === 'ex-notes') findExercise(el.dataset.id).ex.notes = el.value;
   if (field === 'ex-weight') {
     const n = parseNumber(el.value);
-    if (n !== undefined) findExercise(el.dataset.id).ex.weight = n;
+    if (n !== undefined) {
+      const { ex } = findExercise(el.dataset.id);
+      ex.weight = n;
+      syncLinked(ex);
+    }
   }
   saveQuietly();
 });
@@ -965,6 +1037,20 @@ document.addEventListener('input', (event) => {
 document.addEventListener('change', async (event) => {
   const el = event.target;
   if (el.dataset?.field === 'plan-name') render();
+  if (['entry-weight', 'log-weight'].includes(el.dataset?.field)) {
+    // Left empty or invalid: show the weight that still counts.
+    const { id, index, field } = el.dataset;
+    const { weight } = field === 'log-weight' ? sortedLogs(id)[index] : state.draft.entries[index];
+    el.value = weight == null ? '' : P.kg(weight);
+    el.size = Math.max(el.value.length, 2);
+  }
+  if (el.dataset?.field === 'ex-name') {
+    // Name finished: it may now match an exercise in another schema.
+    P.reconcile(allExercises(), state.sessions);
+    saveQuietly();
+    // After the tap that ended the typing, so that tap is not lost.
+    setTimeout(() => !isTyping() && render(), 50);
+  }
   if (el.dataset?.field !== 'import' || !el.files?.length) return;
   try {
     const text = await el.files[0].text();
@@ -975,6 +1061,7 @@ document.addEventListener('change', async (event) => {
       return;
     }
     state = imported;
+    P.reconcile(allExercises(), state.sessions);
     S.save(state);
     ui.message = 'Backup teruggezet.';
     render();
@@ -1086,6 +1173,9 @@ document.addEventListener('touchend', () => {
     resetPull();
   }
 });
+
+// The same exercise in two schemas shares its progression.
+P.reconcile(allExercises(), state.sessions);
 
 // Opening the app shows the schema that is up next.
 state.selectedPlan = state.draft

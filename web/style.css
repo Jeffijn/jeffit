@@ -817,3 +817,34 @@ html, body { overscroll-behavior-y: none; }
 .entry { border-radius: 0; }
 
 .todo-title .raise { color: var(--cream); margin-left: 2px; }
+
+/* ---- Weight you can type ---- */
+
+.stepper .weight-input {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  font-size: 28px;
+  line-height: 44px;
+  cursor: text;
+}
+
+.weight-input input {
+  width: auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--field-selected);
+  border-radius: 0;
+  background: transparent;
+  text-align: center;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.weight-input input:focus {
+  outline: none;
+  border-bottom-color: var(--cream);
+}
