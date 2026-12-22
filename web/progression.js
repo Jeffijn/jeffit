@@ -24,6 +24,11 @@ export function weightText(weight) {
   return weight == null ? 'zonder gewicht' : `${kg(weight)} kg`;
 }
 
+/** 3 sets of 12 -> "12, 12, 12" */
+export function repsText(sets, reps) {
+  return Array(sets).fill(reps).join(', ');
+}
+
 // ---- Logs ----
 
 /** 'minder' (doesn't count), 'normaal' or 'lekker'. Older data used a heavy flag. */
@@ -227,9 +232,9 @@ export function reason(s, exercise, sessions) {
   const r = range(exercise);
   if (s.type === 'moreReps') {
     const last = logsAtWeight(exercise, sessions)[0];
-    return last ? `Vorige keer ${last.reps.join(', ')} gehaald` : `Vorige keer ${sets} × ${target(exercise, sessions)} gehaald`;
+    return last ? `Vorige keer ${last.reps.join(', ')} gehaald` : `Vorige keer ${repsText(sets, target(exercise, sessions))} gehaald`;
   }
-  if (s.type === 'moreWeight') return `${WEIGHT_SESSIONS_NEEDED}× ${sets} × ${r.hi} gehaald`;
+  if (s.type === 'moreWeight') return `${WEIGHT_SESSIONS_NEEDED}× ${repsText(sets, r.hi)} gehaald`;
   return `${WEIGHT_SESSIONS_NEEDED}× onder de ${r.lo} reps`;
 }
 
@@ -240,7 +245,7 @@ export function hint(exercise, sessions) {
   if (goal >= top) {
     return exercise.weight == null
       ? 'Je zit bovenin je bereik.'
-      : `${WEIGHT_SESSIONS_NEEDED} trainingen ${sets} × ${top}? Dan stelt de app meer gewicht voor.`;
+      : `${WEIGHT_SESSIONS_NEEDED} trainingen ${repsText(sets, top)}? Dan stelt de app meer gewicht voor.`;
   }
   return `Alle sets op ${goal}? Dan stelt de app ${goal + 1} voor.`;
 }

@@ -219,7 +219,7 @@ function exerciseRow(ex, action) {
   const weightArrow = s?.type === 'moreWeight' ? ' ↑' : s?.type === 'lessWeight' ? ' ↓' : '';
   const label = `${ex.name}, ${sets} keer ${goal} reps, ${P.weightText(ex.weight)}${s ? `. ${P.accessibleText(s)}` : ''}`;
   return `<button class="list-row" data-action="${action}" data-id="${ex.id}" aria-label="${esc(label)}">
-    <span class="grow"><span class="name">${esc(ex.name)}</span><span class="meta">${Array(sets).fill(goal).join(', ')}${repArrow}</span></span>
+    <span class="grow"><span class="name">${esc(ex.name)}</span><span class="meta">${P.repsText(sets, goal)}${repArrow}</span></span>
     <span class="value">${ex.weight == null ? '–' : `${P.kg(ex.weight)} kg`}${weightArrow}</span>
     <span class="chevron">${icons.chevron}</span>
   </button>`;
