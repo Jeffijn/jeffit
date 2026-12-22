@@ -46,6 +46,7 @@ const icons = {
   chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 4.3c.4-1.7 2.9-1.7 3.4 0a1.7 1.7 0 0 0 2.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 0 0 1 2.5c1.8.4 1.8 2.9 0 3.4a1.7 1.7 0 0 0-1 2.6c.9 1.5-.9 3.3-2.4 2.4a1.7 1.7 0 0 0-2.6 1c-.4 1.8-2.9 1.8-3.4 0a1.7 1.7 0 0 0-2.5-1c-1.6.9-3.3-.9-2.4-2.4a1.7 1.7 0 0 0-1.1-2.6c-1.7-.4-1.7-2.9 0-3.4a1.7 1.7 0 0 0 1.1-2.5c-.9-1.6.8-3.3 2.4-2.4a1.7 1.7 0 0 0 2.5-1.1z"/><circle cx="12" cy="12" r="3"/></svg>',
   sliders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path pathLength="1" d="M4.5 12l5 5 10-10"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h15M9.5 7V5.2c0-.7.5-1.2 1.2-1.2h2.6c.7 0 1.2.5 1.2 1.2V7M6.5 7l.8 11.6c.1.8.7 1.4 1.5 1.4h6.4c.8 0 1.4-.6 1.5-1.4L17.5 7M10.2 11v5M13.8 11v5"/></svg>',
   pencil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>',
 };
@@ -223,7 +224,7 @@ function weekDay(d, onDay, today) {
   const tile = s
     ? `<button class="${cls}" data-action="open-session" data-id="${s.id}" aria-label="${esc(label)}, ${esc(onDay.map((x) => x.planName).join(' en '))} getraind. Bekijk training">${d.getDate()}</button>`
     : `<span class="${cls}" aria-label="${esc(label)}">${d.getDate()}</span>`;
-  return `<li><span class="day-label" aria-hidden="true">${WEEKDAYS[d.getDay()]}</span>${tile}<span class="check" aria-hidden="true">${s ? `✓<span class="plan-letter">${esc(letters)}</span>` : ''}</span></li>`;
+  return `<li><span class="day-label" aria-hidden="true">${WEEKDAYS[d.getDay()]}</span>${tile}<span class="check" aria-hidden="true">${s ? `${icons.check}<span class="plan-letter">${esc(letters)}</span>` : ''}</span></li>`;
 }
 
 const DOUBLE_TAP = 300;
@@ -374,13 +375,21 @@ function feelingButton(current, action) {
   </button>`;
 }
 
+const calmMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Fixed scatter between 0 and 1, so lines look loose without a visible pattern. */
+const loose = (n) => Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1;
+
+/** Little lines around a centre, one every 360 / count degrees. */
+const rays = (count) => [...Array(count)].map((_, i) => `<i style="--turn:${(360 / count) * i}deg"></i>`).join('');
+
 const FX_TIME = 800;
 
 /** A short effect behind the bottom bar: lines shoot up, a ring spreads, or a few lines sink. */
 function playFeeling(value) {
   const button = document.querySelector('.feeling-btn');
   const bar = button?.closest('.bottom');
-  if (!bar || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!bar || calmMotion()) return;
   button.classList.add('pop');
   const fx = document.createElement('div');
   fx.className = `fx ${value}`;
@@ -393,7 +402,6 @@ function playFeeling(value) {
   } else {
     const count = value === 'lekker' ? 28 : 9;
     // Evenly spread across the width, with loose timing and length so no pattern shows.
-    const loose = (n) => Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1;
     fx.innerHTML = [...Array(count)]
       .map((_, i) => {
         const [x, size, wait] = [loose(i + 1), loose(i + 51), loose(i + 101)];
@@ -481,7 +489,7 @@ function training() {
 
 function checkButton(entry, ex, i) {
   return `<button class="check-btn" data-action="toggle-done" data-index="${i}" role="checkbox" aria-checked="${entry.done}" aria-label="${esc(`${ex.name} afvinken`)}">
-    <span class="circle ${entry.done ? 'done' : ''}" aria-hidden="true">${entry.done ? '✓' : ''}</span>
+    <span class="circle ${entry.done ? 'done' : ''}" aria-hidden="true">${entry.done ? icons.check : ''}</span>
   </button>`;
 }
 
@@ -556,6 +564,79 @@ function todoRow(entry, ex, i) {
   return `<div class="entry">${entryRow(entry, ex, i)}</div>`;
 }
 
+/** Ticking off: the circle pops, the check draws itself and a few rays shoot out. */
+function playCheck(index) {
+  const button = document.querySelector(`.check-btn[data-index="${index}"]`);
+  if (!button || calmMotion()) return;
+  const entry = button.closest('.entry');
+  const burst = document.createElement('span');
+  burst.className = 'burst';
+  burst.setAttribute('aria-hidden', 'true');
+  burst.innerHTML = rays(8);
+  button.append(burst);
+  entry.classList.add('just-done');
+  setTimeout(() => {
+    burst.remove();
+    entry.classList.remove('just-done');
+  }, 600);
+}
+
+// After a bad day nothing extra happens: the training is saved and you are back on the overview.
+const PARTY = {
+  normaal: { text: 'Goed gedaan', hold: 800, rays: 0, lines: 0 },
+  lekker: { text: 'Wat een training', hold: 1250, rays: 16, lines: 44 },
+};
+const PARTY_IN = 320;
+
+/**
+ * Full screen after saving. A cream circle grows out of the button, and at the end
+ * the cream folds up into the header of the overview. `showNext` runs once the screen is covered.
+ */
+function playFinish(feeling, from, showNext) {
+  const party = PARTY[feeling];
+  if (!party || calmMotion()) return showNext();
+  const x = from.left + from.width / 2;
+  const y = from.top + from.height / 2;
+  const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  const el = document.createElement('div');
+  el.className = `party ${feeling}`;
+  const lines = [...Array(party.lines)]
+    .map((_, i) => {
+      const [left, size, wait, thick] = [loose(i + 1), loose(i + 51), loose(i + 101), loose(i + 151)];
+      return `<i style="left:${((i + left) / party.lines) * 100}%;width:${thick > 0.7 ? 4 : 2}px;height:${Math.round(40 + size * 130)}px;animation-delay:${Math.round(160 + wait * 560)}ms"></i>`;
+    })
+    .join('');
+  el.innerHTML = `<div class="party-lines" aria-hidden="true">${lines}</div>
+    <div class="party-body">
+      <div class="party-face" aria-hidden="true"><b></b><b></b><span class="party-rays">${rays(party.rays)}</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/>${feelingInfo(feeling).face}</svg></div>
+      <p role="status">${party.text}</p>
+    </div>`;
+  document.body.append(el);
+  el.animate([{ clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(${radius}px at ${x}px ${y}px)` }], {
+    duration: PARTY_IN,
+    easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
+    fill: 'both',
+  });
+  setTimeout(showNext, PARTY_IN + 20);
+  setTimeout(() => {
+    const header = document.querySelector('#app .header');
+    const box = header?.getBoundingClientRect();
+    el.classList.add('leaving');
+    if (box) {
+      const round = getComputedStyle(header).borderBottomLeftRadius;
+      const end = `inset(${box.top}px ${innerWidth - box.right}px ${innerHeight - box.bottom}px ${box.left}px round 0px 0px ${round} ${round})`;
+      el.animate([{ clipPath: 'inset(0px 0px 0px 0px round 0px 0px 0px 0px)' }, { clipPath: end }], {
+        duration: 320,
+        easing: 'cubic-bezier(0.4, 0, 0.1, 1)',
+        fill: 'both',
+      });
+    }
+    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, delay: 300, fill: 'both' });
+    setTimeout(() => el.remove(), 480);
+  }, party.hold);
+}
+
 function finishTraining() {
   const draft = state.draft;
   const plan = state.plans.find((p) => p.id === draft.planId);
@@ -577,9 +658,12 @@ function finishTraining() {
     state.sessions.push(session);
     state.selectedPlan = nextPlanIndex();
   }
+  const feeling = draft.feeling ?? 'normaal';
+  const from = document.querySelector('[data-action="finish"]').getBoundingClientRect();
   state.draft = null;
   S.save(state);
-  go('#/');
+  if (done.length) playFinish(feeling, from, () => go('#/'));
+  else go('#/');
 }
 
 // ---------- Exercise progress ----------
@@ -929,6 +1013,7 @@ const actions = {
       entry.dirty = false;
     }
     commit();
+    if (entry.done) playCheck(d.index);
   },
   rep: (d) => {
     const entry = state.draft.entries[d.index];
@@ -974,13 +1059,14 @@ const actions = {
     entry.dirty = false;
     entry.expanded = false;
     commit();
+    playCheck(d.index);
   },
   'next-feeling': () => {
     state.draft.feeling = nextFeeling(state.draft.feeling).value;
     commit();
     playFeeling(state.draft.feeling);
   },
-  finish: () => finishTraining(),
+  finish: () => state.draft && finishTraining(),
   'set-goal': (d) => {
     const { ex } = findExercise(d.id);
     ex.targetReps = Number(d.reps);
