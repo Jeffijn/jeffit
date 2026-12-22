@@ -6,7 +6,7 @@ const BUILD = '__BUILD__';
 const IS_LOCAL = BUILD === '__' + 'BUILD__';
 
 let state = S.load();
-const ui = { weeksBack: 0, editingLog: null, askDelete: false, persisted: null, message: null };
+const ui = { weeksBack: 0, editingLog: null, askDelete: false, askDiscard: false, persisted: null, message: null };
 
 function commit() {
   S.save(state);
@@ -46,6 +46,7 @@ const icons = {
   chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 4.3c.4-1.7 2.9-1.7 3.4 0a1.7 1.7 0 0 0 2.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 0 0 1 2.5c1.8.4 1.8 2.9 0 3.4a1.7 1.7 0 0 0-1 2.6c.9 1.5-.9 3.3-2.4 2.4a1.7 1.7 0 0 0-2.6 1c-.4 1.8-2.9 1.8-3.4 0a1.7 1.7 0 0 0-2.5-1c-1.6.9-3.3-.9-2.4-2.4a1.7 1.7 0 0 0-1.1-2.6c-1.7-.4-1.7-2.9 0-3.4a1.7 1.7 0 0 0 1.1-2.5c-.9-1.6.8-3.3 2.4-2.4a1.7 1.7 0 0 0 2.5-1.1z"/><circle cx="12" cy="12" r="3"/></svg>',
   sliders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h15M9.5 7V5.2c0-.7.5-1.2 1.2-1.2h2.6c.7 0 1.2.5 1.2 1.2V7M6.5 7l.8 11.6c.1.8.7 1.4 1.5 1.4h6.4c.8 0 1.4-.6 1.5-1.4L17.5 7M10.2 11v5M13.8 11v5"/></svg>',
   pencil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>',
 };
 
@@ -373,7 +374,7 @@ function feelingButton(current, action) {
   </button>`;
 }
 
-const FX_TIME = 1300;
+const FX_TIME = 800;
 
 /** A short effect behind the bottom bar: lines shoot up, a ring spreads, or a few lines sink. */
 function playFeeling(value) {
@@ -388,7 +389,7 @@ function playFeeling(value) {
     const b = button.getBoundingClientRect();
     const box = bar.getBoundingClientRect();
     const place = `left:${b.left - box.left}px;bottom:${box.bottom - b.bottom}px;width:${b.width}px;height:${b.height}px`;
-    fx.innerHTML = `<i style="${place}"></i><i style="${place};animation-delay:140ms"></i>`;
+    fx.innerHTML = `<i style="${place}"></i><i style="${place};animation-delay:90ms"></i>`;
   } else {
     const count = value === 'lekker' ? 28 : 9;
     // Evenly spread across the width, with loose timing and length so no pattern shows.
@@ -396,7 +397,7 @@ function playFeeling(value) {
     fx.innerHTML = [...Array(count)]
       .map((_, i) => {
         const [x, size, wait] = [loose(i + 1), loose(i + 51), loose(i + 101)];
-        return `<i style="left:${((i + 0.2 + x * 0.6) / count) * 100}%;height:${Math.round(16 + size * 40)}px;animation-delay:${Math.round(wait * 340)}ms"></i>`;
+        return `<i style="left:${((i + 0.2 + x * 0.6) / count) * 100}%;height:${Math.round(16 + size * 40)}px;animation-delay:${Math.round(wait * 200)}ms"></i>`;
       })
       .join('');
   }
@@ -430,6 +431,18 @@ function startTraining(plan) {
   go('#/training');
 }
 
+/** Bin in the header. It opens a small menu with the one action; tapping anywhere else closes it. */
+function discardMenu() {
+  const open = ui.askDiscard;
+  return `<div class="menu-anchor">
+    <button class="icon-btn end" data-action="toggle-discard" aria-label="Training verwijderen" aria-haspopup="menu" aria-expanded="${open}">${icons.trash}</button>
+    ${open
+      ? `<button class="menu-backdrop" data-action="close-discard" tabindex="-1" aria-label="Menu sluiten"></button>
+         <div class="menu" role="menu"><button role="menuitem" class="danger-text" data-action="discard-training">${icons.trash}Training verwijderen</button></div>`
+      : ''}
+  </div>`;
+}
+
 function training() {
   const draft = state.draft;
   const plan = draft && state.plans.find((p) => p.id === draft.planId);
@@ -449,11 +462,11 @@ function training() {
 
   return `<div class="page">
     ${header({
-      top: backButton('Terug naar overzicht. De training blijft bewaard', 'leave-training'),
-      body: `${plan.note ? `<span class="caption">${esc(plan.note)}</span>` : ''}
-             <h1 style="font-size:28px">${esc(plan.name)}</h1>`,
+      top: `${backButton('Terug naar overzicht. De training blijft bewaard', 'leave-training')}${discardMenu()}`,
+      body: `<h1 style="font-size:28px">${esc(plan.name)}</h1>`,
     })}
     <main class="content tight">
+      ${plan.note ? `<p class="warmup">${esc(plan.note)}</p>` : ''}
       ${rows}
     </main>
     <div class="bottom">
@@ -854,7 +867,8 @@ function render() {
     window.scrollTo(0, 0);
     ui.editingLog = null;
     ui.askDelete = false;
-      ui.message = null;
+    ui.askDiscard = false;
+    ui.message = null;
   }
   lastHash = location.hash;
 }
@@ -890,6 +904,18 @@ const actions = {
   },
   resume: () => go('#/training'),
   'leave-training': () => go('#/'),
+  'toggle-discard': () => {
+    ui.askDiscard = !ui.askDiscard;
+    render();
+    document.querySelector('.menu button')?.focus({ preventScroll: true });
+  },
+  'close-discard': () => closeDiscard(),
+  'discard-training': () => {
+    state.draft = null;
+    ui.askDiscard = false;
+    S.save(state);
+    go('#/');
+  },
   'toggle-expand': (d) => {
     const entry = state.draft.entries[d.index];
     entry.expanded = !entry.expanded;
@@ -1090,6 +1116,12 @@ const actions = {
   },
 };
 
+function closeDiscard() {
+  ui.askDiscard = false;
+  render();
+  document.querySelector('[data-action="toggle-discard"]')?.focus({ preventScroll: true });
+}
+
 function sortedLogs(sessionId) {
   const s = state.sessions.find((x) => x.id === sessionId);
   return [...s.logs].sort((a, b) => a.order - b.order);
@@ -1112,6 +1144,7 @@ document.addEventListener('focusin', (event) => {
 });
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && event.target.tagName === 'INPUT') event.target.blur();
+  if (event.key === 'Escape' && ui.askDiscard) closeDiscard();
 });
 
 // Text fields save while typing, without re-rendering (keeps the keyboard open).
