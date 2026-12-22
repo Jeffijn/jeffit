@@ -1016,7 +1016,6 @@ html, body { overscroll-behavior-y: none; }
   min-width: 0;
   padding: 0;
   border: 0;
-  border-bottom: 1px solid var(--field-selected);
   border-radius: 0;
   background: transparent;
   text-align: center;
@@ -1024,7 +1023,5 @@ html, body { overscroll-behavior-y: none; }
   font-variant-numeric: tabular-nums;
 }
 
-.weight-input input:focus {
-  outline: none;
-  border-bottom-color: var(--cream);
-}
+/* No line or ring: the selected number and the keyboard show that you are editing. */
+.weight-input input:focus { outline: none; }
